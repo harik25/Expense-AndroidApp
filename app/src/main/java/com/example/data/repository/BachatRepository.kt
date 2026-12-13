@@ -2,27 +2,31 @@ package com.example.data.repository
 
 import com.example.data.local.CategoryDao
 import com.example.data.local.GoalDao
+import com.example.data.local.HabitDao
 import com.example.data.local.RecurringBillDao
 import com.example.data.local.TransactionDao
 import com.example.data.model.CategoryItem
 import com.example.data.model.DEFAULT_CATEGORIES
 import com.example.data.model.Goal
+import com.example.data.model.Habit
 import com.example.data.model.RecurringBill
 import com.example.data.model.Transaction
-import com.example.data.model.TransactionType
 import kotlinx.coroutines.flow.Flow
 
 class BachatRepository(
   private val transactionDao: TransactionDao,
   private val goalDao: GoalDao,
   private val categoryDao: CategoryDao,
-  private val recurringBillDao: RecurringBillDao
+  private val recurringBillDao: RecurringBillDao,
+  private val habitDao: HabitDao? = null
 ) {
   val allTransactions: Flow<List<Transaction>> = transactionDao.getAllTransactions()
   val allGoals: Flow<List<Goal>> = goalDao.getAllGoals()
   val allCategories: Flow<List<CategoryItem>> = categoryDao.getAllCategories()
   val allRecurringBills: Flow<List<RecurringBill>> = recurringBillDao.getAllBills()
   val activeRecurringBills: Flow<List<RecurringBill>> = recurringBillDao.getActiveBills()
+  val allHabits: Flow<List<Habit>> = habitDao?.getAllHabits() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+  val activeHabits: Flow<List<Habit>> = habitDao?.getActiveHabits() ?: kotlinx.coroutines.flow.flowOf(emptyList())
 
   suspend fun insertTransaction(transaction: Transaction): Long {
     return transactionDao.insertTransaction(transaction)
@@ -120,10 +124,49 @@ class BachatRepository(
     recurringBillDao.markBillPaid(id, monthKey)
   }
 
+  // Habit tracker management
+  suspend fun insertHabit(habit: Habit): Long {
+    return habitDao?.insertHabit(habit) ?: 0L
+  }
+
+  suspend fun insertHabits(habits: List<Habit>) {
+    habitDao?.insertHabits(habits)
+  }
+
+  suspend fun updateHabit(habit: Habit) {
+    habitDao?.updateHabit(habit)
+  }
+
+  suspend fun deleteHabit(habit: Habit) {
+    habitDao?.deleteHabit(habit)
+  }
+
+  suspend fun getHabitById(id: Long): Habit? {
+    return habitDao?.getHabitById(id)
+  }
+
   suspend fun clearAll() {
     transactionDao.clearAll()
     goalDao.clearAll()
     categoryDao.clearAll()
     recurringBillDao.clearAll()
+    habitDao?.clearAll()
+  }
+
+  suspend fun restoreBackup(
+    transactions: List<Transaction>,
+    goals: List<Goal>,
+    categories: List<CategoryItem>,
+    recurringBills: List<RecurringBill>,
+    habits: List<Habit> = emptyList()
+  ) {
+    clearAll()
+    val effectiveCategories = categories.ifEmpty { DEFAULT_CATEGORIES }
+    categoryDao.insertCategories(effectiveCategories)
+    if (transactions.isNotEmpty()) transactionDao.insertTransactions(transactions)
+    if (goals.isNotEmpty()) goalDao.insertGoals(goals)
+    if (recurringBills.isNotEmpty()) recurringBillDao.insertBills(recurringBills)
+    if (habits.isNotEmpty()) habitDao?.insertHabits(habits)
   }
 }
+

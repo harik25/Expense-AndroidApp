@@ -19,6 +19,7 @@ import com.example.data.model.CategoryItem
 import com.example.data.model.CategoryShift
 import com.example.data.model.Goal
 import com.example.data.model.GoalStatus
+import com.example.data.model.Habit
 import com.example.data.model.MonthOverMonthInsight
 import com.example.data.model.OverspendAlert
 import com.example.data.model.RecurringBill
@@ -28,7 +29,10 @@ import com.example.data.model.TimePeriod
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionType
 import com.example.data.model.VisibilityFilter
+import com.example.data.model.goalPeriodStartMillis
 import com.example.data.repository.BachatRepository
+import com.example.data.security.PinSecurity
+import com.example.worker.HabitReminderScheduler
 import com.example.ui.components.DonutSegment
 import com.example.ui.theme.BachatAccentIndigo
 import com.example.ui.theme.BachatAccentIndigoTint
@@ -49,6 +53,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -60,22 +65,12 @@ data class FilterState(
   val accountTag: AccountTag = AccountTag.ALL,
   val transactionType: String = "ALL", // "ALL", "EXPENSE", "INCOME"
   val category: String = "All",
-  val selectedCategories: Set<String> = emptySet(), // Multi-select category support
   val visibility: VisibilityFilter = VisibilityFilter.STANDARD,
   val sortField: SortField = SortField.DATE,
   val sortDirection: SortDirection = SortDirection.DESC,
   val customStartDate: Long = 0L,
   val customEndDate: Long = System.currentTimeMillis()
-) {
-  fun isCategorySelected(catName: String): Boolean {
-    if (selectedCategories.isEmpty() || selectedCategories.contains("All")) return true
-    return selectedCategories.any { it.equals(catName, ignoreCase = true) }
-  }
-
-  fun isAllCategories(): Boolean {
-    return selectedCategories.isEmpty() || selectedCategories.contains("All")
-  }
-}
+)
 
 data class DashboardUiState(
   val totalBalance: Double = 0.0,
@@ -93,6 +88,7 @@ data class DashboardUiState(
   val upcomingBills: List<RecurringBill> = emptyList(),
   val overspendAlerts: List<OverspendAlert> = emptyList(),
   val categoryBudgets: List<CategoryBudgetInsight> = emptyList(),
+  val habits: List<Habit> = emptyList(),
   val currentMonthKey: String = ""
 )
 
@@ -149,6 +145,8 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
   val appSettings: StateFlow<AppSettings>
   val allRecurringBills: StateFlow<List<RecurringBill>>
   val activeRecurringBills: StateFlow<List<RecurringBill>>
+  val allHabits: StateFlow<List<Habit>>
+  val activeHabits: StateFlow<List<Habit>>
 
   private val _filterState = MutableStateFlow(FilterState())
   val filterState: StateFlow<FilterState> = _filterState
@@ -169,6 +167,7 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
   // Soft-deleted item caches for Undo
   private var lastDeletedTransaction: Transaction? = null
   private var lastDeletedGoal: Goal? = null
+  private var lastDeletedHabit: Habit? = null
 
   init {
     val db = BachatDatabase.getDatabase(application, viewModelScope)
@@ -176,7 +175,8 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
       db.transactionDao(),
       db.goalDao(),
       db.categoryDao(),
-      db.recurringBillDao()
+      db.recurringBillDao(),
+      db.habitDao()
     )
 
     allGoals = repository.allGoals.stateIn(
@@ -214,11 +214,36 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
       emptyList()
     )
 
+    allHabits = repository.allHabits.stateIn(
+      viewModelScope,
+      SharingStarted.WhileSubscribed(5000),
+      emptyList()
+    )
+
+    activeHabits = repository.activeHabits.stateIn(
+      viewModelScope,
+      SharingStarted.WhileSubscribed(5000),
+      emptyList()
+    )
+
     appSettings = settingsManager.settingsFlow.stateIn(
       viewModelScope,
       SharingStarted.WhileSubscribed(5000),
       AppSettings()
     )
+
+    viewModelScope.launch {
+      try {
+        val initialHabits = repository.allHabits.first()
+        val initialSettings = settingsManager.settingsFlow.first()
+        HabitReminderScheduler.rescheduleAll(
+          application,
+          initialHabits,
+          initialSettings.habitRemindersEnabled
+        )
+      } catch (_: Exception) {
+      }
+    }
   }
 
   // Recurring Bills Management
@@ -262,11 +287,29 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  private fun notifyWidgets() {
+    val ctx = getApplication<Application>()
+    com.example.ui.widget.BachatDonutWidgetProvider.notifyDataChanged(ctx)
+    com.example.ui.widget.BachatBalanceWidgetProvider.notifyDataChanged(ctx)
+  }
+
+  fun toggleRecurringBillPaused(bill: RecurringBill) {
+    viewModelScope.launch {
+      val updated = bill.copy(isPaused = !bill.isPaused)
+      repository.updateRecurringBill(updated)
+      _uiEvents.emit(
+        BachatUiEvent.ShowToast(
+          if (updated.isPaused) "Paused '${bill.title}'" else "Resumed '${bill.title}'"
+        )
+      )
+    }
+  }
+
   fun payRecurringBill(bill: RecurringBill, createExpenseTransaction: Boolean = true) {
     viewModelScope.launch {
       val now = Calendar.getInstance()
-      val monthKey = String.format(Locale.US, "%d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
-      repository.markRecurringBillPaid(bill.id, monthKey)
+      val periodKey = bill.currentPeriodKey(now)
+      repository.markRecurringBillPaid(bill.id, periodKey)
 
       if (createExpenseTransaction) {
         val tx = Transaction(
@@ -278,12 +321,126 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
           timestamp = System.currentTimeMillis(),
           isAuto = false,
           isSecret = false,
-          note = "Recurring Bill: ${bill.title}"
+          note = bill.note.ifBlank { "Recurring Bill: ${bill.title}" }
         )
         repository.insertTransaction(tx)
-        com.example.ui.widget.BachatDonutWidgetProvider.notifyDataChanged(getApplication())
+        notifyWidgets()
       }
       _uiEvents.emit(BachatUiEvent.ShowToast("Marked '${bill.title}' as paid & recorded"))
+    }
+  }
+
+  // Habit Tracker Management
+  fun addHabit(
+    title: String,
+    category: String = "Health",
+    iconName: String = "FitnessCenter",
+    colorHex: Long = 0xFF10B981,
+    reminderHour: Int = 8,
+    reminderMinute: Int = 0,
+    reminderEnabled: Boolean = true,
+    reminderFrequencyType: String = Habit.FREQUENCY_DAILY,
+    intervalHours: Int = 1,
+    windowEndHour: Int = 22,
+    windowEndMinute: Int = 0
+  ) {
+    viewModelScope.launch {
+      val habit = Habit(
+        title = title,
+        category = category,
+        iconName = iconName,
+        colorHex = colorHex,
+        reminderHour = reminderHour,
+        reminderMinute = reminderMinute,
+        reminderEnabled = reminderEnabled,
+        reminderFrequencyType = reminderFrequencyType,
+        intervalHours = intervalHours,
+        windowEndHour = windowEndHour,
+        windowEndMinute = windowEndMinute
+      )
+      val insertedId = repository.insertHabit(habit)
+      val saved = habit.copy(id = insertedId)
+      if (appSettings.value.habitRemindersEnabled && saved.reminderEnabled) {
+        HabitReminderScheduler.scheduleHabitReminder(getApplication(), saved)
+      }
+      _uiEvents.emit(BachatUiEvent.ShowToast("Habit '$title' added"))
+    }
+  }
+
+  fun updateHabit(habit: Habit) {
+    viewModelScope.launch {
+      repository.updateHabit(habit)
+      if (appSettings.value.habitRemindersEnabled && habit.reminderEnabled && !habit.isPaused) {
+        HabitReminderScheduler.scheduleHabitReminder(getApplication(), habit)
+      } else {
+        HabitReminderScheduler.cancelHabitReminder(getApplication(), habit.id)
+      }
+      _uiEvents.emit(BachatUiEvent.ShowToast("Habit '${habit.title}' updated"))
+    }
+  }
+
+  fun deleteHabit(habit: Habit) {
+    viewModelScope.launch {
+      lastDeletedHabit = habit
+      repository.deleteHabit(habit)
+      HabitReminderScheduler.cancelHabitReminder(getApplication(), habit.id)
+      _uiEvents.emit(
+        BachatUiEvent.ShowUndoSnackbar(
+          message = "Habit '${habit.title}' deleted",
+          onUndo = {
+            viewModelScope.launch {
+              lastDeletedHabit?.let { deleted ->
+                val newId = repository.insertHabit(deleted)
+                val restored = deleted.copy(id = newId)
+                if (appSettings.value.habitRemindersEnabled && restored.reminderEnabled && !restored.isPaused) {
+                  HabitReminderScheduler.scheduleHabitReminder(getApplication(), restored)
+                }
+              }
+              lastDeletedHabit = null
+            }
+          }
+        )
+      )
+    }
+  }
+
+  fun toggleHabitCompletedToday(habit: Habit) {
+    viewModelScope.launch {
+      val now = Calendar.getInstance()
+      val updated = habit.withToggledToday(now)
+      repository.updateHabit(updated)
+      val msg = if (updated.isIntervalHabit()) {
+        val done = updated.todayCheckInCount(now)
+        val target = updated.targetCompletionsPerDay()
+        when {
+          done == 0 -> "Reset '${habit.title}' for today"
+          done >= target -> "Completed '${habit.title}' ($done/$target today)!"
+          else -> "Logged '${habit.title}' ($done/$target today)"
+        }
+      } else if (updated.isCompletedToday(now)) {
+        val streak = updated.currentStreak(now)
+        if (streak > 1) "Completed '${habit.title}'! ${streak}d streak" else "Completed '${habit.title}' today!"
+      } else {
+        "Unmarked '${habit.title}'"
+      }
+      _uiEvents.emit(BachatUiEvent.ShowToast(msg))
+    }
+  }
+
+  fun toggleHabitPaused(habit: Habit) {
+    viewModelScope.launch {
+      val updated = habit.copy(isPaused = !habit.isPaused)
+      repository.updateHabit(updated)
+      if (appSettings.value.habitRemindersEnabled && updated.reminderEnabled && !updated.isPaused) {
+        HabitReminderScheduler.scheduleHabitReminder(getApplication(), updated)
+      } else {
+        HabitReminderScheduler.cancelHabitReminder(getApplication(), updated.id)
+      }
+      _uiEvents.emit(
+        BachatUiEvent.ShowToast(
+          if (updated.isPaused) "Paused '${habit.title}'" else "Resumed '${habit.title}'"
+        )
+      )
     }
   }
 
@@ -317,6 +474,7 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
   fun updateCategory(category: CategoryItem, oldName: String? = null) {
     viewModelScope.launch {
       repository.updateCategory(category, oldName)
+      notifyWidgets()
       _uiEvents.emit(BachatUiEvent.ShowToast("Category '${category.name}' updated"))
     }
   }
@@ -330,11 +488,7 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
       if (_filterState.value.category.equals(category.name, ignoreCase = true)) {
         _filterState.value = _filterState.value.copy(category = "All")
       }
-      if (_filterState.value.selectedCategories.any { it.equals(category.name, ignoreCase = true) }) {
-        _filterState.value = _filterState.value.copy(
-          selectedCategories = _filterState.value.selectedCategories.filterNot { it.equals(category.name, ignoreCase = true) }.toSet()
-        )
-      }
+      notifyWidgets()
       _uiEvents.emit(BachatUiEvent.ShowToast("Category '${category.name}' removed"))
     }
   }
@@ -342,6 +496,7 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
   fun resetCategoriesToDefault() {
     viewModelScope.launch {
       repository.resetCategoriesToDefault()
+      notifyWidgets()
       _uiEvents.emit(BachatUiEvent.ShowToast("Categories restored to default"))
     }
   }
@@ -361,8 +516,17 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
 
   fun setPinHash(pin: String) {
     viewModelScope.launch {
-      settingsManager.setPinHash(pin)
+      settingsManager.setPinHash(PinSecurity.hashPin(pin))
       settingsManager.setSecretLockEnabled(true)
+    }
+  }
+
+  fun clearPin() {
+    viewModelScope.launch {
+      settingsManager.setPinHash("")
+      settingsManager.setSecretLockEnabled(false)
+      settingsManager.setUseBiometric(false)
+      _uiEvents.emit(BachatUiEvent.ShowToast("Security PIN removed"))
     }
   }
 
@@ -390,6 +554,19 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     }
   }
 
+  fun setShowHabitsOnDashboard(enabled: Boolean) {
+    viewModelScope.launch {
+      settingsManager.setShowHabitsOnDashboard(enabled)
+    }
+  }
+
+  fun setHabitRemindersEnabled(enabled: Boolean) {
+    viewModelScope.launch {
+      settingsManager.setHabitRemindersEnabled(enabled)
+      HabitReminderScheduler.rescheduleAll(getApplication(), allHabits.value, enabled)
+    }
+  }
+
   // Verify PIN with lockout logic
   fun verifyPin(enteredPin: String, onSuccess: () -> Unit, onFail: () -> Unit) {
     val now = System.currentTimeMillis()
@@ -402,9 +579,15 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
       return
     }
 
-    val currentPin = appSettings.value.pinHash
-    if (enteredPin == currentPin) {
+    val storedPin = appSettings.value.pinHash
+    if (PinSecurity.verifyPin(enteredPin, storedPin)) {
       _failedPinAttempts.value = 0
+      // Automatically upgrade legacy plaintext PINs to salted SHA-256 hash
+      if (!PinSecurity.isHashed(storedPin)) {
+        viewModelScope.launch {
+          settingsManager.setPinHash(PinSecurity.hashPin(enteredPin))
+        }
+      }
       onSuccess()
     } else {
       val attempts = _failedPinAttempts.value + 1
@@ -445,18 +628,7 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     allGoals,
     allCategories
   ) { transactions, goals, categories ->
-    val startOfMonth = Calendar.getInstance().apply {
-      set(Calendar.DAY_OF_MONTH, 1)
-      set(Calendar.HOUR_OF_DAY, 0)
-      set(Calendar.MINUTE, 0)
-      set(Calendar.SECOND, 0)
-      set(Calendar.MILLISECOND, 0)
-    }.timeInMillis
-
-    val monthExpenses = transactions
-      .filter { !it.isSecret && it.type == TransactionType.EXPENSE && it.timestamp >= startOfMonth }
-      .groupBy { it.category.lowercase() }
-
+    val nonSecretExpenses = transactions.filter { !it.isSecret && it.type == TransactionType.EXPENSE }
     val goalMap = goals.associateBy { it.category.lowercase() }
     val relevantCategories = if (goals.isNotEmpty()) {
       goals.map { it.category }
@@ -466,8 +638,11 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     relevantCategories.distinctBy { it.lowercase() }.map { catName ->
-      val spent = monthExpenses[catName.lowercase()]?.sumOf { it.amount } ?: 0.0
       val goal = goalMap[catName.lowercase()]
+      val periodStart = goalPeriodStartMillis(goal?.cadence ?: "monthly")
+      val spent = nonSecretExpenses
+        .filter { it.category.equals(catName, ignoreCase = true) && it.timestamp >= periodStart }
+        .sumOf { it.amount }
       val limit = goal?.targetAmount ?: 5000.0
       val remaining = (limit - spent).coerceAtLeast(0.0)
       val pct = if (limit > 0) (spent / limit) * 100.0 else 0.0
@@ -484,7 +659,8 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
         spentAmount = spent,
         remainingAmount = remaining,
         percentageUsed = pct,
-        status = status
+        status = status,
+        goalId = goal?.id
       )
     }.sortedByDescending { it.percentageUsed }
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -628,7 +804,8 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     overspendAlerts,
     categoryBudgetInsights,
     _dashboardDonutPeriod,
-    _dashboardDonutCategory
+    _dashboardDonutCategory,
+    allHabits
   ) { args: Array<Any> ->
     @Suppress("UNCHECKED_CAST")
     val transactions = args[0] as List<Transaction>
@@ -644,6 +821,8 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     val budgetInsights = args[5] as List<CategoryBudgetInsight>
     val donutPeriod = args[6] as TimePeriod
     val donutCategory = args[7] as String
+    @Suppress("UNCHECKED_CAST")
+    val habits = args[8] as List<Habit>
 
     val categoryColorMap = categories.associate { it.name.lowercase() to Color(it.colorHex) }
 
@@ -693,10 +872,11 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     val topGoal = goals.firstOrNull()
     var topGoalSpent = 0.0
     if (topGoal != null) {
+      val goalPeriodStart = goalPeriodStartMillis(topGoal.cadence)
       topGoalSpent = validTx.filter {
         it.type == TransactionType.EXPENSE &&
         it.category.equals(topGoal.category, ignoreCase = true) &&
-        it.timestamp >= startOfMonth
+        it.timestamp >= goalPeriodStart
       }.sumOf { it.amount }
     }
 
@@ -748,21 +928,15 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     val donutTopCategory = sortedCategoryEntries.firstOrNull()?.key ?: ""
 
     val now = Calendar.getInstance()
-    val todayDay = now.get(Calendar.DAY_OF_MONTH)
     val currentMonthKey = String.format(Locale.US, "%d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1)
 
-    // Dashboard only surfaces bills that are unpaid and due in <= 2 days or overdue
+    // Dashboard only surfaces bills that are unpaid for their current period and due in <= 2 days or overdue
     val dashboardBills = bills.filter { bill ->
       if (bill.isPaused) return@filter false
-      if (bill.isPaidForCurrentMonth(currentMonthKey)) return@filter false
-      val daysUntilDue = bill.dueDayOfMonth - todayDay
-      // Due within 2 days (0, 1, 2) or Overdue (< 0)
-      daysUntilDue <= 2
+      if (bill.isPaidForCurrentPeriod(now)) return@filter false
+      bill.daysUntilDue(now) <= 2
     }.sortedWith(
-      compareBy<RecurringBill> { bill ->
-        val daysUntilDue = bill.dueDayOfMonth - todayDay
-        daysUntilDue
-      }
+      compareBy<RecurringBill> { bill -> bill.daysUntilDue(now) }
     )
 
     DashboardUiState(
@@ -781,6 +955,7 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
       upcomingBills = dashboardBills,
       overspendAlerts = alerts,
       categoryBudgets = budgetInsights,
+      habits = habits,
       currentMonthKey = currentMonthKey
     )
   }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DashboardUiState())
@@ -1349,14 +1524,14 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
         receiptUri = receiptUri
       )
       repository.insertTransaction(tx)
-      com.example.ui.widget.BachatDonutWidgetProvider.notifyDataChanged(getApplication())
+      notifyWidgets()
     }
   }
 
   fun updateTransaction(transaction: Transaction) {
     viewModelScope.launch {
       repository.updateTransaction(transaction)
-      com.example.ui.widget.BachatDonutWidgetProvider.notifyDataChanged(getApplication())
+      notifyWidgets()
     }
   }
 
@@ -1364,13 +1539,16 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch {
       lastDeletedTransaction = transaction
       repository.deleteTransaction(transaction)
-      com.example.ui.widget.BachatDonutWidgetProvider.notifyDataChanged(getApplication())
+      notifyWidgets()
       _uiEvents.emit(
         BachatUiEvent.ShowUndoSnackbar(
           message = "Transaction deleted",
           onUndo = {
             viewModelScope.launch {
-              lastDeletedTransaction?.let { repository.insertTransaction(it) }
+              lastDeletedTransaction?.let {
+                repository.insertTransaction(it)
+                notifyWidgets()
+              }
               lastDeletedTransaction = null
             }
           }
@@ -1420,18 +1598,31 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
   fun exportJson(): String {
     return JsonBackupManager.exportToJson(
       transactions = allTransactions.value,
-      goals = allGoals.value
+      goals = allGoals.value,
+      categories = allCategories.value,
+      recurringBills = allRecurringBills.value,
+      habits = allHabits.value
     )
   }
 
   fun importJson(jsonContent: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
     viewModelScope.launch {
       try {
-        val (txs, goals) = JsonBackupManager.importFromJson(jsonContent)
-        repository.clearAll()
-        repository.insertTransactions(txs)
-        repository.insertGoals(goals)
-        com.example.ui.widget.BachatDonutWidgetProvider.notifyDataChanged(getApplication())
+        val backup = JsonBackupManager.importFromJsonDetailed(jsonContent)
+        HabitReminderScheduler.rescheduleAll(getApplication(), allHabits.value, false)
+        repository.restoreBackup(
+          transactions = backup.transactions,
+          goals = backup.goals,
+          categories = backup.categories,
+          recurringBills = backup.recurringBills,
+          habits = backup.habits
+        )
+        HabitReminderScheduler.rescheduleAll(
+          getApplication(),
+          backup.habits,
+          appSettings.value.habitRemindersEnabled
+        )
+        notifyWidgets()
         onSuccess()
       } catch (e: Exception) {
         onError(e.localizedMessage ?: "Invalid JSON format")

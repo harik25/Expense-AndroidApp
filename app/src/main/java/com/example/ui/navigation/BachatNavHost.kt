@@ -78,6 +78,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.model.Goal
+import com.example.data.model.Habit
 import com.example.data.model.RecurringBill
 import com.example.data.model.Transaction
 import com.example.ui.BachatUiEvent
@@ -87,12 +88,13 @@ import com.example.ui.bills.RecurringBillsScreen
 import com.example.ui.dashboard.DashboardScreen
 import com.example.ui.goals.AllGoalsScreen
 import com.example.ui.goals.NewGoalSheet
+import com.example.ui.habits.HabitTrackerScreen
+import com.example.ui.habits.NewHabitSheet
 import com.example.ui.history.HistoryAnalyticsScreen
 import com.example.ui.security.PinMode
 import com.example.ui.security.PinScreen
 import com.example.ui.settings.SettingsScreen
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatTextSecondary
+import com.example.ui.theme.BachatTheme
 import com.example.ui.transaction.NewTransactionSheet
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -102,6 +104,7 @@ sealed class Screen(val route: String) {
   object History : Screen("history")
   object AllGoals : Screen("all_goals")
   object RecurringBills : Screen("recurring_bills")
+  object HabitTracker : Screen("habit_tracker")
   object Settings : Screen("settings")
   object PinSetup : Screen("pin_setup")
   object PinUnlock : Screen("pin_unlock")
@@ -111,7 +114,9 @@ sealed class Screen(val route: String) {
 fun BachatMainContainer(
   viewModel: BachatViewModel = viewModel(),
   quickAddTrigger: Boolean = false,
-  onQuickAddHandled: () -> Unit = {}
+  onQuickAddHandled: () -> Unit = {},
+  openHabitsTrigger: Boolean = false,
+  onOpenHabitsHandled: () -> Unit = {}
 ) {
   val navController = rememberNavController()
   val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -124,6 +129,7 @@ fun BachatMainContainer(
   val allTransactions by viewModel.allTransactions.collectAsStateWithLifecycle()
   val allCategories by viewModel.allCategories.collectAsStateWithLifecycle()
   val allRecurringBills by viewModel.allRecurringBills.collectAsStateWithLifecycle()
+  val allHabits by viewModel.allHabits.collectAsStateWithLifecycle()
   val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
   val filterState by viewModel.filterState.collectAsStateWithLifecycle()
   val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -139,11 +145,23 @@ fun BachatMainContainer(
     }
   }
 
+  LaunchedEffect(openHabitsTrigger) {
+    if (openHabitsTrigger) {
+      navController.navigate(Screen.HabitTracker.route) {
+        launchSingleTop = true
+      }
+      onOpenHabitsHandled()
+    }
+  }
+
   var showNewGoalSheet by remember { mutableStateOf(false) }
   var editingGoal by remember { mutableStateOf<Goal?>(null) }
 
   var showNewBillSheet by remember { mutableStateOf(false) }
   var editingBill by remember { mutableStateOf<RecurringBill?>(null) }
+
+  var showNewHabitSheet by remember { mutableStateOf(false) }
+  var editingHabit by remember { mutableStateOf<Habit?>(null) }
 
   var pendingUnlockCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
 
@@ -176,15 +194,16 @@ fun BachatMainContainer(
   }
 
   val isBottomNavVisible = currentRoute == Screen.Dashboard.route
+  val colors = BachatTheme.colors
 
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(Color.White)
+      .background(colors.background)
   ) {
     Scaffold(
       modifier = Modifier.fillMaxSize(),
-      containerColor = Color.White,
+      containerColor = colors.background,
       contentWindowInsets = WindowInsets.statusBars,
       snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
@@ -204,7 +223,11 @@ fun BachatMainContainer(
                   uiState = dashboardState,
                   showGoals = appSettings.showGoalsOnDashboard,
                   showBills = appSettings.showBillsOnDashboard,
+                  showHabits = appSettings.showHabitsOnDashboard,
+                  goalAlertsEnabled = appSettings.goalAlertsEnabled,
                   onNavigateToGoals = { navController.navigate(Screen.AllGoals.route) },
+                  onNavigateToHabits = { navController.navigate(Screen.HabitTracker.route) },
+                  onToggleHabitToday = { habit -> viewModel.toggleHabitCompletedToday(habit) },
                   onNavigateToBills = { navController.navigate(Screen.RecurringBills.route) },
                   onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                   onNavigateToHistory = { scope.launch { pagerState.animateScrollToPage(1) } },
@@ -246,7 +269,8 @@ fun BachatMainContainer(
                   onRequestSecretUnlock = { onUnlockSuccess ->
                     pendingUnlockCallback = onUnlockSuccess
                     navController.navigate(Screen.PinUnlock.route)
-                  }
+                  },
+                  onNavigateToGoals = { navController.navigate(Screen.AllGoals.route) }
                 )
               }
             }
@@ -277,18 +301,23 @@ fun BachatMainContainer(
             appSettings = appSettings,
             categories = allCategories,
             bills = allRecurringBills,
+            habits = allHabits,
             onBackClick = { navController.popBackStack() },
             onNavigateToPinSetup = { navController.navigate(Screen.PinSetup.route) },
+            onClearPin = { viewModel.clearPin() },
             onNavigateToAllGoals = { navController.navigate(Screen.AllGoals.route) },
             onNavigateToBills = { navController.navigate(Screen.RecurringBills.route) },
+            onNavigateToHabits = { navController.navigate(Screen.HabitTracker.route) },
             onSetThemeMode = { viewModel.setThemeMode(it) },
             onSetSecretLockEnabled = { viewModel.setSecretLockEnabled(it) },
             onSetUseBiometric = { viewModel.setUseBiometric(it) },
             onSetGoalAlertsEnabled = { viewModel.setGoalAlertsEnabled(it) },
             onSetShowGoalsOnDashboard = { viewModel.setShowGoalsOnDashboard(it) },
             onSetShowBillsOnDashboard = { viewModel.setShowBillsOnDashboard(it) },
+            onSetShowHabitsOnDashboard = { viewModel.setShowHabitsOnDashboard(it) },
+            onSetHabitRemindersEnabled = { viewModel.setHabitRemindersEnabled(it) },
             onAddCategory = { name, type, icon, color -> viewModel.addCategory(name, type, icon, color) },
-            onUpdateCategory = { viewModel.updateCategory(it) },
+            onUpdateCategory = { category, oldName -> viewModel.updateCategory(category, oldName) },
             onDeleteCategory = { viewModel.deleteCategory(it) },
             onResetCategories = { viewModel.resetCategoriesToDefault() },
             onExportJson = { viewModel.exportJson() },
@@ -315,7 +344,27 @@ fun BachatMainContainer(
               showNewBillSheet = true
             },
             onDeleteBill = { bill -> viewModel.deleteRecurringBill(bill) },
-            onPayBill = { bill -> viewModel.payRecurringBill(bill) }
+            onPayBill = { bill -> viewModel.payRecurringBill(bill) },
+            onTogglePauseBill = { bill -> viewModel.toggleRecurringBillPaused(bill) }
+          )
+        }
+
+        // 5b. HABIT TRACKER
+        composable(Screen.HabitTracker.route) {
+          HabitTrackerScreen(
+            habits = allHabits,
+            onBackClick = { navController.popBackStack() },
+            onOpenNewHabit = {
+              editingHabit = null
+              showNewHabitSheet = true
+            },
+            onToggleHabitToday = { habit -> viewModel.toggleHabitCompletedToday(habit) },
+            onEditHabit = { habit ->
+              editingHabit = habit
+              showNewHabitSheet = true
+            },
+            onDeleteHabit = { habit -> viewModel.deleteHabit(habit) },
+            onTogglePauseHabit = { habit -> viewModel.toggleHabitPaused(habit) }
           )
         }
 
@@ -404,8 +453,8 @@ fun BachatMainContainer(
               ambientColor = Color(0x1F0F172A)
             ),
           shape = RoundedCornerShape(36.dp),
-          color = Color.White,
-          border = BorderStroke(1.dp, Color(0xFF0F172A).copy(alpha = 0.08f)),
+          color = colors.cardBackground,
+          border = BorderStroke(1.dp, colors.divider),
           tonalElevation = 4.dp
         ) {
           Row(
@@ -423,7 +472,7 @@ fun BachatMainContainer(
               label = "home_scale"
             )
             val homeIconTint by animateColorAsState(
-              targetValue = if (isHome) BachatInk else BachatTextSecondary,
+              targetValue = if (isHome) colors.ink else colors.textSecondary,
               label = "home_color"
             )
             val homeBgAlpha by animateFloatAsState(
@@ -436,7 +485,7 @@ fun BachatMainContainer(
               modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF0F172A).copy(alpha = 0.06f * homeBgAlpha))
+                .background(colors.ink.copy(alpha = 0.08f * homeBgAlpha))
                 .clickable(
                   interactionSource = remember { MutableInteractionSource() },
                   indication = null
@@ -478,7 +527,7 @@ fun BachatMainContainer(
               label = "history_scale"
             )
             val historyIconTint by animateColorAsState(
-              targetValue = if (isHistory) BachatInk else BachatTextSecondary,
+              targetValue = if (isHistory) colors.ink else colors.textSecondary,
               label = "history_color"
             )
             val historyBgAlpha by animateFloatAsState(
@@ -491,7 +540,7 @@ fun BachatMainContainer(
               modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF0F172A).copy(alpha = 0.06f * historyBgAlpha))
+                .background(colors.ink.copy(alpha = 0.08f * historyBgAlpha))
                 .clickable(
                   interactionSource = remember { MutableInteractionSource() },
                   indication = null
@@ -537,8 +586,8 @@ fun BachatMainContainer(
               showNewTransactionSheet = true
             },
             shape = CircleShape,
-            containerColor = BachatInk,
-            contentColor = Color.White,
+            containerColor = colors.ink,
+            contentColor = colors.onInk,
             interactionSource = fabInteractionSource,
             elevation = FloatingActionButtonDefaults.elevation(
               defaultElevation = 8.dp,
@@ -555,7 +604,7 @@ fun BachatMainContainer(
             Icon(
               imageVector = Icons.Default.Add,
               contentDescription = "Add Transaction",
-              tint = Color.White,
+              tint = colors.onInk,
               modifier = Modifier
                 .size(30.dp)
                 .rotate(fabRotation)
@@ -673,6 +722,52 @@ fun BachatMainContainer(
           }
           showNewBillSheet = false
           editingBill = null
+        }
+      )
+    }
+
+    // Modal New / Edit Habit Sheet
+    if (showNewHabitSheet) {
+      NewHabitSheet(
+        editingHabit = editingHabit,
+        onDismiss = {
+          showNewHabitSheet = false
+          editingHabit = null
+        },
+        onSave = { title, category, iconName, colorHex, reminderHour, reminderMinute, reminderEnabled, frequencyType, intervalHours, windowEndHour, windowEndMinute ->
+          if (editingHabit != null) {
+            viewModel.updateHabit(
+              editingHabit!!.copy(
+                title = title,
+                category = category,
+                iconName = iconName,
+                colorHex = colorHex,
+                reminderHour = reminderHour,
+                reminderMinute = reminderMinute,
+                reminderEnabled = reminderEnabled,
+                reminderFrequencyType = frequencyType,
+                intervalHours = intervalHours,
+                windowEndHour = windowEndHour,
+                windowEndMinute = windowEndMinute
+              )
+            )
+          } else {
+            viewModel.addHabit(
+              title = title,
+              category = category,
+              iconName = iconName,
+              colorHex = colorHex,
+              reminderHour = reminderHour,
+              reminderMinute = reminderMinute,
+              reminderEnabled = reminderEnabled,
+              reminderFrequencyType = frequencyType,
+              intervalHours = intervalHours,
+              windowEndHour = windowEndHour,
+              windowEndMinute = windowEndMinute
+            )
+          }
+          showNewHabitSheet = false
+          editingHabit = null
         }
       )
     }

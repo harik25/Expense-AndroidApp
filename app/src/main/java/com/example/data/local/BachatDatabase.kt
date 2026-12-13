@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.CategoryItem
 import com.example.data.model.DEFAULT_CATEGORIES
 import com.example.data.model.Goal
+import com.example.data.model.Habit
 import com.example.data.model.RecurringBill
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionType
@@ -17,8 +19,8 @@ import kotlinx.coroutines.launch
 import java.util.Calendar
 
 @Database(
-  entities = [Transaction::class, Goal::class, CategoryItem::class, RecurringBill::class],
-  version = 6,
+  entities = [Transaction::class, Goal::class, CategoryItem::class, RecurringBill::class, Habit::class],
+  version = 8,
   exportSchema = false
 )
 abstract class BachatDatabase : RoomDatabase() {
@@ -26,10 +28,44 @@ abstract class BachatDatabase : RoomDatabase() {
   abstract fun goalDao(): GoalDao
   abstract fun categoryDao(): CategoryDao
   abstract fun recurringBillDao(): RecurringBillDao
+  abstract fun habitDao(): HabitDao
 
   companion object {
     @Volatile
     private var INSTANCE: BachatDatabase? = null
+
+    private val MIGRATION_6_7 = object : Migration(6, 7) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS `habits` (
+            `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+            `title` TEXT NOT NULL,
+            `category` TEXT NOT NULL,
+            `iconName` TEXT NOT NULL,
+            `colorHex` INTEGER NOT NULL,
+            `reminderHour` INTEGER NOT NULL,
+            `reminderMinute` INTEGER NOT NULL,
+            `reminderEnabled` INTEGER NOT NULL,
+            `completedDateKeys` TEXT NOT NULL,
+            `isPaused` INTEGER NOT NULL,
+            `createdAt` INTEGER NOT NULL
+          )
+          """.trimIndent()
+        )
+      }
+    }
+
+    private val MIGRATION_7_8 = object : Migration(7, 8) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `reminderFrequencyType` TEXT NOT NULL DEFAULT 'DAILY'")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `intervalHours` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `windowEndHour` INTEGER NOT NULL DEFAULT 22")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `windowEndMinute` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `dailyProgressDateKey` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `dailyDoneCount` INTEGER NOT NULL DEFAULT 0")
+      }
+    }
 
     fun getDatabase(context: Context, scope: CoroutineScope): BachatDatabase {
       return INSTANCE ?: synchronized(this) {
@@ -38,6 +74,7 @@ abstract class BachatDatabase : RoomDatabase() {
           BachatDatabase::class.java,
           "bachat_database"
         )
+        .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
         .addCallback(BachatDatabaseCallback(scope))
         .fallbackToDestructiveMigration()
         .build()
@@ -68,7 +105,8 @@ abstract class BachatDatabase : RoomDatabase() {
               database.transactionDao(),
               database.goalDao(),
               database.categoryDao(),
-              database.recurringBillDao()
+              database.recurringBillDao(),
+              database.habitDao()
             )
           }
         }
@@ -79,7 +117,8 @@ abstract class BachatDatabase : RoomDatabase() {
       transactionDao: TransactionDao,
       goalDao: GoalDao,
       categoryDao: CategoryDao,
-      recurringBillDao: RecurringBillDao
+      recurringBillDao: RecurringBillDao,
+      habitDao: HabitDao? = null
     ) {
       categoryDao.insertCategories(DEFAULT_CATEGORIES)
       val now = Calendar.getInstance()
@@ -237,9 +276,44 @@ abstract class BachatDatabase : RoomDatabase() {
         )
       )
 
+      val initialHabits = listOf(
+        Habit(
+          title = "Drink Water",
+          category = "Health",
+          iconName = "WaterDrop",
+          colorHex = 0xFF06B6D4,
+          reminderHour = 8,
+          reminderMinute = 0,
+          reminderEnabled = true,
+          reminderFrequencyType = Habit.FREQUENCY_INTERVAL,
+          intervalHours = 1,
+          windowEndHour = 22,
+          windowEndMinute = 0
+        ),
+        Habit(
+          title = "Daily Expense Check-in",
+          category = "Finance",
+          iconName = "AccountBalanceWallet",
+          colorHex = 0xFF4338CA,
+          reminderHour = 20,
+          reminderMinute = 30,
+          reminderEnabled = true
+        ),
+        Habit(
+          title = "Morning Walk 20 mins",
+          category = "Fitness",
+          iconName = "FitnessCenter",
+          colorHex = 0xFF10B981,
+          reminderHour = 7,
+          reminderMinute = 30,
+          reminderEnabled = true
+        )
+      )
+
       transactionDao.insertTransactions(initialTransactions)
       goalDao.insertGoals(initialGoals)
       recurringBillDao.insertBills(initialBills)
+      habitDao?.insertHabits(initialHabits)
     }
   }
 }

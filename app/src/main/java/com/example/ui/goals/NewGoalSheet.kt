@@ -1,9 +1,11 @@
 package com.example.ui.goals
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
@@ -42,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.horizontalScroll
 import com.example.data.model.CategoryItem
 import com.example.data.model.DEFAULT_CATEGORIES
 import com.example.data.model.Goal
@@ -50,12 +50,7 @@ import com.example.data.model.TransactionType
 import com.example.ui.components.BachatFilterChip
 import com.example.ui.components.SegmentedToggle
 import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDangerTint
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
+import com.example.ui.theme.BachatTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,6 +63,7 @@ fun NewGoalSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val keyboardController = LocalSoftwareKeyboardController.current
   val isEditing = editingGoal != null
+  val colors = BachatTheme.colors
 
   val effectiveCategories = if (categories.isNotEmpty()) categories else DEFAULT_CATEGORIES
   val expenseCategories = effectiveCategories.filter { it.type == TransactionType.EXPENSE }.ifEmpty { effectiveCategories }
@@ -80,6 +76,8 @@ fun NewGoalSheet(
   var amountText by remember {
     mutableStateOf(if (editingGoal != null) editingGoal.targetAmount.toString().removeSuffix(".0") else "5000")
   }
+  val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+  val isSaveEnabled = title.isNotBlank() && parsedAmount > 0.0
 
   fun handleDismiss() {
     keyboardController?.hide()
@@ -90,23 +88,22 @@ fun NewGoalSheet(
     onDismissRequest = { handleDismiss() },
     sheetState = sheetState,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    containerColor = Color.White,
+    containerColor = colors.cardBackground,
     dragHandle = {
       Box(
         modifier = Modifier
-          .padding(top = 12.dp, bottom = 6.dp)
+          .padding(top = 8.dp, bottom = 4.dp)
           .size(width = 36.dp, height = 4.dp)
           .clip(RoundedCornerShape(999.dp))
-          .background(BachatTextSecondary.copy(alpha = 0.3f))
+          .background(colors.textSecondary.copy(alpha = 0.3f))
       )
     }
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
         .imePadding()
-        .padding(horizontal = 24.dp, vertical = 8.dp)
+        .padding(horizontal = 20.dp, vertical = 6.dp)
         .testTag("new_goal_sheet")
     ) {
       Row(
@@ -116,99 +113,121 @@ fun NewGoalSheet(
       ) {
         Text(
           text = if (isEditing) "Edit Goal" else "New Goal",
-          fontSize = 20.sp,
+          fontSize = 18.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
         IconButton(onClick = { handleDismiss() }, modifier = Modifier.size(32.dp)) {
           Icon(
             imageVector = Icons.Default.Close,
             contentDescription = "Close",
-            tint = BachatTextSecondary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp)
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(10.dp))
 
       Text(
         text = "GOAL TITLE",
-        fontSize = 11.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
+        color = colors.textSecondary
       )
-      Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(4.dp))
       OutlinedTextField(
         value = title,
         onValueChange = { title = it },
-        placeholder = { Text("e.g. Dining Out Budget") },
+        placeholder = { Text("e.g. Dining Out Budget", color = colors.textSecondary) },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        isError = title.isBlank(),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = BachatSurface,
-          unfocusedContainerColor = BachatSurface,
-          focusedBorderColor = BachatInk,
-          unfocusedBorderColor = Color.Transparent
+          focusedContainerColor = colors.surface,
+          unfocusedContainerColor = colors.surface,
+          focusedTextColor = colors.textPrimary,
+          unfocusedTextColor = colors.textPrimary,
+          focusedPlaceholderColor = colors.textSecondary,
+          unfocusedPlaceholderColor = colors.textSecondary,
+          focusedBorderColor = colors.ink,
+          unfocusedBorderColor = colors.divider,
+          cursorColor = colors.ink
         ),
         modifier = Modifier.fillMaxWidth().testTag("goal_title_input")
       )
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(10.dp))
 
       Text(
         text = "TARGET AMOUNT (₹)",
-        fontSize = 11.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
+        color = colors.textSecondary
       )
-      Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(4.dp))
       OutlinedTextField(
         value = amountText,
-        onValueChange = { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } },
-        placeholder = { Text("e.g. 5000") },
+        onValueChange = { input ->
+          if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+            amountText = input
+          }
+        },
+        placeholder = { Text("e.g. 5000", color = colors.textSecondary) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        shape = RoundedCornerShape(16.dp),
+        isError = amountText.isNotEmpty() && parsedAmount <= 0.0,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = BachatSurface,
-          unfocusedContainerColor = BachatSurface,
-          focusedBorderColor = BachatInk,
-          unfocusedBorderColor = Color.Transparent
+          focusedContainerColor = colors.surface,
+          unfocusedContainerColor = colors.surface,
+          focusedTextColor = colors.textPrimary,
+          unfocusedTextColor = colors.textPrimary,
+          focusedPlaceholderColor = colors.textSecondary,
+          unfocusedPlaceholderColor = colors.textSecondary,
+          focusedBorderColor = colors.ink,
+          unfocusedBorderColor = colors.divider,
+          cursorColor = colors.ink
         ),
         modifier = Modifier.fillMaxWidth().testTag("goal_amount_input")
       )
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(10.dp))
 
       Text(
         text = "CADENCE",
-        fontSize = 11.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
+        color = colors.textSecondary
       )
-      Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(4.dp))
+      val cadenceOptions = listOf("Weekly", "Monthly", "Yearly")
+      val selectedCadenceIndex = when (cadence.lowercase()) {
+        "weekly" -> 0
+        "yearly" -> 2
+        else -> 1
+      }
       SegmentedToggle(
-        options = listOf("Weekly", "Monthly"),
-        selectedIndex = if (cadence.equals("weekly", ignoreCase = true)) 0 else 1,
+        options = cadenceOptions,
+        selectedIndex = selectedCadenceIndex,
         onSelect = { index ->
-          cadence = if (index == 0) "weekly" else "monthly"
+          cadence = cadenceOptions[index].lowercase()
         }
       )
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(10.dp))
 
       Text(
         text = "CATEGORY",
-        fontSize = 11.5.sp,
+        fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
+        color = colors.textSecondary
       )
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(6.dp))
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -224,7 +243,7 @@ fun NewGoalSheet(
         }
       }
 
-      Spacer(modifier = Modifier.height(20.dp))
+      Spacer(modifier = Modifier.height(14.dp))
 
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -234,32 +253,38 @@ fun NewGoalSheet(
           onClick = { handleDismiss() },
           shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = BachatDangerTint,
-            contentColor = BachatDanger
+            containerColor = colors.dangerTint,
+            contentColor = colors.dangerText
           ),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
           modifier = Modifier.weight(0.35f).height(46.dp)
         ) {
-          Text("Cancel", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+          Text("Cancel", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
 
         Button(
           onClick = {
-            keyboardController?.hide()
-            val target = amountText.toDoubleOrNull() ?: 1000.0
-            onSave(title, cadence, category, target)
+            if (isSaveEnabled) {
+              keyboardController?.hide()
+              onSave(title.trim(), cadence, category, parsedAmount)
+            }
           },
+          enabled = isSaveEnabled,
           shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = BachatInk,
-            contentColor = BachatOnColor
+            containerColor = colors.ink,
+            contentColor = colors.onInk,
+            disabledContainerColor = colors.surface,
+            disabledContentColor = colors.textSecondary
           ),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           modifier = Modifier.weight(0.65f).height(46.dp).testTag("save_goal_button")
         ) {
-          Text(if (isEditing) "Update Goal" else "Save Goal", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+          Text(if (isEditing) "Update Goal" else "Save Goal", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
       }
 
-      Spacer(modifier = Modifier.height(24.dp))
+      Spacer(modifier = Modifier.height(14.dp))
     }
   }
 }

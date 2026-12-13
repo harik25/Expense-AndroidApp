@@ -67,18 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.formatRupee
 import com.example.ui.theme.BachatAccentIndigo
-import com.example.ui.theme.BachatAccentIndigoTint
 import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDangerTint
-import com.example.ui.theme.BachatDivider
-import com.example.ui.theme.BachatInk
 import com.example.ui.theme.BachatSuccess
-import com.example.ui.theme.BachatSuccessTint
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
-import com.example.ui.theme.BachatWarning
-import com.example.ui.theme.BachatWarningTint
+import com.example.ui.theme.BachatTheme
 import kotlin.math.atan2
 
 data class DonutSegment(
@@ -114,9 +105,10 @@ fun DonutChart(
     )
   }
 
+  val colors = BachatTheme.colors
   val displayAmount = selectedSegment?.amount ?: totalAmount
   val displayLabel = selectedSegment?.category ?: "Total Spent"
-  val displayColor = selectedSegment?.color ?: BachatTextPrimary
+  val displayColor = selectedSegment?.color ?: colors.textPrimary
 
   Column(modifier = modifier.fillMaxWidth()) {
     Row(
@@ -141,7 +133,6 @@ fun DonutChart(
                 val dy = offset.y - center
                 var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
                 if (angle < 0) angle += 360f
-                // Rotate by 90deg because startAngle is -90 (top)
                 val normalizedAngle = (angle + 90f) % 360f
 
                 var accumAngle = 0f
@@ -162,7 +153,7 @@ fun DonutChart(
 
           if (segments.isEmpty() || totalAmount <= 0) {
             drawCircle(
-              color = Color(0xFFF1F5F9),
+              color = colors.divider,
               style = Stroke(width = strokeWidth)
             )
           } else {
@@ -190,25 +181,27 @@ fun DonutChart(
         // Center Content
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
-          modifier = Modifier.padding(horizontal = 8.dp)
+          modifier = Modifier.padding(horizontal = 10.dp)
         ) {
           Text(
             text = formatRupee(displayAmount),
-            fontSize = 17.sp,
+            fontSize = 15.5.sp,
             fontWeight = FontWeight.ExtraBold,
             color = displayColor,
             textAlign = TextAlign.Center,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
           Spacer(modifier = Modifier.height(2.dp))
           Text(
             text = displayLabel.uppercase(),
-            fontSize = 10.sp,
+            fontSize = 9.5.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.5.sp,
-            color = BachatTextSecondary,
+            letterSpacing = 0.4.sp,
+            color = colors.textSecondary,
             textAlign = TextAlign.Center,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
           if (selectedSegment != null) {
             Spacer(modifier = Modifier.height(2.dp))
@@ -224,7 +217,7 @@ fun DonutChart(
 
       Spacer(modifier = Modifier.width(14.dp))
 
-      // Clean, Structured Legend List with Perfect Tabular Alignment
+      // Clean, Structured Legend List
       Column(
         modifier = Modifier.weight(1f),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -233,7 +226,7 @@ fun DonutChart(
           Text(
             text = "No expenses in this period",
             fontSize = 13.sp,
-            color = BachatTextSecondary
+            color = colors.textSecondary
           )
         } else {
           segments.take(4).forEach { segment ->
@@ -263,7 +256,6 @@ fun DonutChart(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.SpaceBetween
             ) {
-              // Left: Indicator dot + category name + amount
               Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
@@ -280,21 +272,20 @@ fun DonutChart(
                     text = segment.category,
                     fontSize = 13.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    color = BachatTextPrimary,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                   )
                   Text(
                     text = formatRupee(segment.amount),
                     fontSize = 11.sp,
-                    color = BachatTextSecondary
+                    color = colors.textSecondary
                   )
                 }
               }
 
               Spacer(modifier = Modifier.width(6.dp))
 
-              // Right: Percentage pill
               Box(
                 modifier = Modifier
                   .clip(RoundedCornerShape(999.dp))
@@ -328,13 +319,8 @@ fun SpendingComparisonCard(
   dailyAverage: Double = 0.0,
   modifier: Modifier = Modifier
 ) {
+  val colors = BachatTheme.colors
   var isExpanded by remember { mutableStateOf(false) }
-
-  // Subtle animated elevation for interactive depth
-  val elevation by animateDpAsState(
-    targetValue = if (isExpanded) 5.dp else 2.dp,
-    label = "comparison_card_elevation"
-  )
 
   val rotationAngle by animateFloatAsState(
     targetValue = if (isExpanded) 180f else 0f,
@@ -352,10 +338,8 @@ fun SpendingComparisonCard(
       .testTag("spending_comparison_card")
   ) {
     Column(
-      modifier = Modifier
-        .fillMaxWidth()
+      modifier = Modifier.fillMaxWidth()
     ) {
-      // Header row
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -366,7 +350,7 @@ fun SpendingComparisonCard(
             modifier = Modifier
               .size(32.dp)
               .clip(CircleShape)
-              .background(if (isLower) BachatSuccessTint else BachatDangerTint),
+              .background(if (isLower) colors.successTint else colors.dangerTint),
             contentAlignment = Alignment.Center
           ) {
             Icon(
@@ -382,12 +366,12 @@ fun SpendingComparisonCard(
               text = "Spending Comparison",
               fontSize = 16.5.sp,
               fontWeight = FontWeight.Bold,
-              color = BachatTextPrimary
+              color = colors.textPrimary
             )
             Text(
               text = "vs Last $periodLabel",
               fontSize = 12.sp,
-              color = BachatTextSecondary
+              color = colors.textSecondary
             )
           }
         }
@@ -395,14 +379,14 @@ fun SpendingComparisonCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
           BadgePill(
             text = if (isLower) "▼ ${comparisonPercentage.toInt()}% lower" else "▲ ${comparisonPercentage.toInt()}% higher",
-            backgroundColor = if (isLower) BachatSuccessTint else BachatDangerTint,
-            textColor = if (isLower) BachatSuccess else BachatDanger
+            backgroundColor = if (isLower) colors.successTint else colors.dangerTint,
+            textColor = if (isLower) colors.successText else colors.dangerText
           )
           Spacer(modifier = Modifier.width(6.dp))
           Icon(
             imageVector = Icons.Default.KeyboardArrowDown,
             contentDescription = if (isExpanded) "Collapse" else "Expand",
-            tint = BachatTextSecondary,
+            tint = colors.textSecondary,
             modifier = Modifier
               .size(22.dp)
               .rotate(rotationAngle)
@@ -412,7 +396,6 @@ fun SpendingComparisonCard(
 
       Spacer(modifier = Modifier.height(14.dp))
 
-      // Compact side-by-side summary row
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -421,17 +404,17 @@ fun SpendingComparisonCard(
           modifier = Modifier
             .weight(1f)
             .clip(RoundedCornerShape(14.dp))
-            .background(BachatSurface)
+            .background(colors.surface)
             .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
           Column {
-            Text("This Month", fontSize = 11.5.sp, color = BachatTextSecondary)
+            Text("This $periodLabel", fontSize = 11.5.sp, color = colors.textSecondary)
             Spacer(modifier = Modifier.height(2.dp))
             Text(
               text = formatRupee(thisMonthExpense),
               fontSize = 15.sp,
               fontWeight = FontWeight.Bold,
-              color = BachatTextPrimary
+              color = colors.textPrimary
             )
           }
         }
@@ -440,23 +423,22 @@ fun SpendingComparisonCard(
           modifier = Modifier
             .weight(1f)
             .clip(RoundedCornerShape(14.dp))
-            .background(BachatSurface)
+            .background(colors.surface)
             .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
           Column {
-            Text("Last Month", fontSize = 11.5.sp, color = BachatTextSecondary)
+            Text("Last $periodLabel", fontSize = 11.5.sp, color = colors.textSecondary)
             Spacer(modifier = Modifier.height(2.dp))
             Text(
               text = formatRupee(lastMonthExpense),
               fontSize = 15.sp,
               fontWeight = FontWeight.Bold,
-              color = BachatTextSecondary
+              color = colors.textSecondary
             )
           }
         }
       }
 
-      // Animated Expandable Section
       AnimatedVisibility(
         visible = isExpanded,
         enter = expandVertically(animationSpec = tween(300)) + fadeIn(animationSpec = tween(300)),
@@ -467,26 +449,24 @@ fun SpendingComparisonCard(
             .fillMaxWidth()
             .padding(top = 16.dp)
         ) {
-          HorizontalDivider(color = BachatDivider, thickness = 0.8.dp)
+          HorizontalDivider(color = colors.divider, thickness = 0.8.dp)
           Spacer(modifier = Modifier.height(14.dp))
 
-          // Proportional Comparative Bars
           Text(
             text = "Comparative Spending Volume",
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = BachatTextSecondary
+            color = colors.textSecondary
           )
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          // This Month Bar
           Column(modifier = Modifier.fillMaxWidth()) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween
             ) {
-              Text("This Month", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = BachatTextPrimary)
+              Text("This $periodLabel", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
               Text(formatRupee(thisMonthExpense), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (isLower) BachatSuccess else BachatDanger)
             }
             Spacer(modifier = Modifier.height(4.dp))
@@ -495,7 +475,7 @@ fun SpendingComparisonCard(
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(BachatSurface)
+                .background(colors.surface)
             ) {
               Box(
                 modifier = Modifier
@@ -509,14 +489,13 @@ fun SpendingComparisonCard(
 
           Spacer(modifier = Modifier.height(10.dp))
 
-          // Last Month Bar
           Column(modifier = Modifier.fillMaxWidth()) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween
             ) {
-              Text("Last Month", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = BachatTextSecondary)
-              Text(formatRupee(lastMonthExpense), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = BachatTextSecondary)
+              Text("Last $periodLabel", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = colors.textSecondary)
+              Text(formatRupee(lastMonthExpense), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textSecondary)
             }
             Spacer(modifier = Modifier.height(4.dp))
             Box(
@@ -524,26 +503,25 @@ fun SpendingComparisonCard(
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(BachatSurface)
+                .background(colors.surface)
             ) {
               Box(
                 modifier = Modifier
                   .fillMaxWidth(lastMonthRatio)
                   .height(10.dp)
                   .clip(RoundedCornerShape(999.dp))
-                  .background(Color(0xFFCBD5E1))
+                  .background(colors.textSecondary.copy(alpha = 0.45f))
               )
             }
           }
 
           Spacer(modifier = Modifier.height(16.dp))
 
-          // Net Difference Highlight Box
           Box(
             modifier = Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(16.dp))
-              .background(if (isLower) BachatSuccessTint else BachatDangerTint)
+              .background(if (isLower) colors.successTint else colors.dangerTint)
               .padding(14.dp)
           ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -556,13 +534,13 @@ fun SpendingComparisonCard(
               Spacer(modifier = Modifier.width(10.dp))
               Text(
                 text = if (isLower) {
-                  "You've spent ${formatRupee(difference)} less than this time last month! Great savings discipline."
+                  "You've spent ${formatRupee(difference)} less than last ${periodLabel.lowercase()}! Great savings discipline."
                 } else {
-                  "You've spent ${formatRupee(difference)} more than last month. Check ${topCategory.lowercase()} expenses."
+                  "You've spent ${formatRupee(difference)} more than last ${periodLabel.lowercase()}. Check ${topCategory.lowercase()} expenses."
                 },
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isLower) BachatSuccess else BachatDanger,
+                color = if (isLower) colors.successText else colors.dangerText,
                 lineHeight = 18.sp
               )
             }
@@ -577,17 +555,17 @@ fun SpendingComparisonCard(
 fun WeeklySpendBarChart(
   items: List<SpendBarItem>,
   modifier: Modifier = Modifier,
-  activeColor: Color = BachatInk,
-  baseColor: Color = BachatSurface
+  activeColor: Color? = null,
+  baseColor: Color? = null
 ) {
+  val colors = BachatTheme.colors
+  val resolvedActive = activeColor ?: colors.ink
   val maxAmount = items.maxOfOrNull { it.amount }?.coerceAtLeast(100.0) ?: 100.0
-  
-  // Default to highlighted item or last item
+
   val defaultIndex = items.indexOfFirst { it.isHighlighted }.takeIf { it >= 0 } ?: items.lastIndex.takeIf { it >= 0 }
   var selectedIndex by remember(items) { mutableStateOf<Int?>(defaultIndex) }
 
   Column(modifier = modifier.fillMaxWidth()) {
-    // Selected bar tooltip
     val activeItem = selectedIndex?.let { items.getOrNull(it) }
     if (activeItem != null) {
       Row(
@@ -599,19 +577,19 @@ fun WeeklySpendBarChart(
         Box(
           modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(BachatInk)
+            .background(colors.ink)
             .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
           Text(
             text = "${activeItem.label}: ${formatRupee(activeItem.amount)}${if (activeItem.subLabel.isNotEmpty()) " (${activeItem.subLabel})" else ""}",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.White
+            color = colors.onInk
           )
         }
       }
     } else {
-       Spacer(modifier = Modifier.height(36.dp))
+      Spacer(modifier = Modifier.height(36.dp))
     }
 
     Row(
@@ -635,7 +613,6 @@ fun WeeklySpendBarChart(
             }
             .padding(horizontal = 4.dp)
         ) {
-          // Bar
           Box(
             modifier = Modifier
               .weight(1f)
@@ -650,9 +627,9 @@ fun WeeklySpendBarChart(
                 .background(
                   when {
                     isSelected -> BachatAccentIndigo
-                    isPeak -> BachatInk
+                    isPeak -> resolvedActive
                     item.isHighlighted -> BachatSuccess
-                    else -> Color(0xFFE2E8F0)
+                    else -> colors.divider
                   }
                 )
             )
@@ -660,12 +637,12 @@ fun WeeklySpendBarChart(
 
           Spacer(modifier = Modifier.height(8.dp))
 
-          // Day / Week Label
           Text(
             text = item.label,
             fontSize = 11.5.sp,
             fontWeight = if (isSelected || isPeak || item.isHighlighted) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected || isPeak || item.isHighlighted) BachatTextPrimary else BachatTextSecondary
+            color = if (isSelected || isPeak || item.isHighlighted) colors.textPrimary else colors.textSecondary,
+            maxLines = 1
           )
         }
       }

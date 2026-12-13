@@ -45,12 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDivider
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
+import com.example.ui.theme.BachatTheme
 
 enum class PinMode {
   SETUP,
@@ -66,6 +61,7 @@ fun PinScreen(
   modifier: Modifier = Modifier
 ) {
   val context = LocalContext.current
+  val colors = BachatTheme.colors
   var enteredPin by remember { mutableStateOf("") }
   var setupFirstPin by remember { mutableStateOf("") }
   var isConfirmStep by remember { mutableStateOf(false) }
@@ -135,7 +131,8 @@ fun PinScreen(
             }
           }
         } else {
-          // Unlock mode
+          // Unlock mode — reset dots so failed attempts leave the keypad ready to retry
+          enteredPin = ""
           onPinSuccess(next)
         }
       }
@@ -154,7 +151,7 @@ fun PinScreen(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .background(Color.White)
+          .background(colors.background)
           .padding(horizontal = 12.dp, vertical = 8.dp)
       ) {
         IconButton(
@@ -166,12 +163,12 @@ fun PinScreen(
           Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = "Back",
-            tint = BachatTextPrimary
+            tint = colors.textPrimary
           )
         }
       }
     },
-    containerColor = Color.White,
+    containerColor = colors.background,
     modifier = modifier.testTag("pin_screen")
   ) { padding ->
     Column(
@@ -185,24 +182,24 @@ fun PinScreen(
       // Header & Pin Indicator dots
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.padding(top = 20.dp)
+        modifier = Modifier.padding(top = 12.dp)
       ) {
         Text(
           text = title,
-          fontSize = 24.sp,
+          fontSize = 23.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary,
+          color = colors.textPrimary,
           textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
           text = subtitle,
-          fontSize = 14.sp,
-          color = BachatTextSecondary,
+          fontSize = 13.5.sp,
+          color = colors.textSecondary,
           textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(36.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
         // 4 Indicator Dots
         Row(
@@ -213,15 +210,15 @@ fun PinScreen(
             val isFilled = index < enteredPin.length
             Box(
               modifier = Modifier
-                .size(18.dp)
+                .size(16.dp)
                 .clip(CircleShape)
-                .background(if (isFilled) BachatInk else BachatDivider)
+                .background(if (isFilled) colors.ink else colors.divider)
             )
           }
         }
 
         if (errorMessage.isNotBlank()) {
-          Spacer(modifier = Modifier.height(14.dp))
+          Spacer(modifier = Modifier.height(10.dp))
           Text(
             text = errorMessage,
             fontSize = 13.sp,
@@ -236,9 +233,9 @@ fun PinScreen(
       Column(
         modifier = Modifier
           .fillMaxWidth()
-          .padding(bottom = 24.dp),
+          .padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         val rows = listOf(
           listOf("1", "2", "3"),
@@ -255,9 +252,9 @@ fun PinScreen(
             row.forEach { key ->
               Box(
                 modifier = Modifier
-                  .size(72.dp)
+                  .size(64.dp)
                   .clip(CircleShape)
-                  .background(if (key.isNotEmpty() && key != "BIO" && key != "BACK") BachatSurface else Color.Transparent)
+                  .background(if (key.isNotEmpty() && key != "BIO" && key != "BACK") colors.surface else Color.Transparent)
                   .clickable(enabled = key.isNotEmpty()) {
                     when (key) {
                       "BACK" -> handleBackspace()
@@ -274,7 +271,7 @@ fun PinScreen(
                     Icon(
                       imageVector = Icons.Default.Backspace,
                       contentDescription = "Backspace",
-                      tint = BachatTextPrimary,
+                      tint = colors.textPrimary,
                       modifier = Modifier.size(24.dp)
                     )
                   }
@@ -282,7 +279,7 @@ fun PinScreen(
                     Icon(
                       imageVector = Icons.Default.Fingerprint,
                       contentDescription = "Use Biometric",
-                      tint = BachatInk,
+                      tint = colors.ink,
                       modifier = Modifier.size(32.dp)
                     )
                   }
@@ -292,7 +289,7 @@ fun PinScreen(
                       text = key,
                       fontSize = 24.sp,
                       fontWeight = FontWeight.Bold,
-                      color = BachatTextPrimary
+                      color = colors.textPrimary
                     )
                   }
                 }
@@ -307,9 +304,10 @@ fun PinScreen(
             onClick = { triggerBiometricPrompt() },
             shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(
-              containerColor = BachatSurface,
-              contentColor = BachatInk
+              containerColor = colors.surface,
+              contentColor = colors.ink
             ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 10.dp),
             modifier = Modifier.testTag("use_biometric_button")
           ) {
             Icon(
@@ -318,7 +316,7 @@ fun PinScreen(
               modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Use Biometric", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Use Biometric", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
           }
         }
       }

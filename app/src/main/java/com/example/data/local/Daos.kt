@@ -8,6 +8,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.example.data.model.CategoryItem
 import com.example.data.model.Goal
+import com.example.data.model.Habit
 import com.example.data.model.Transaction
 import kotlinx.coroutines.flow.Flow
 
@@ -142,4 +143,38 @@ interface RecurringBillDao {
   @Query("DELETE FROM recurring_bills")
   suspend fun clearAll()
 }
+
+@Dao
+interface HabitDao {
+  @Query("SELECT * FROM habits ORDER BY isPaused ASC, reminderHour ASC, reminderMinute ASC, id ASC")
+  fun getAllHabits(): Flow<List<Habit>>
+
+  @Query("SELECT * FROM habits WHERE isPaused = 0 ORDER BY reminderHour ASC, reminderMinute ASC")
+  fun getActiveHabits(): Flow<List<Habit>>
+
+  @Query("SELECT * FROM habits WHERE id = :id")
+  suspend fun getHabitById(id: Long): Habit?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertHabit(habit: Habit): Long
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insertHabits(habits: List<Habit>)
+
+  @Update
+  suspend fun updateHabit(habit: Habit)
+
+  @Delete
+  suspend fun deleteHabit(habit: Habit)
+
+  @Query("DELETE FROM habits WHERE id = :id")
+  suspend fun deleteHabitById(id: Long)
+
+  @Query("UPDATE habits SET completedDateKeys = :completedDateKeys WHERE id = :id")
+  suspend fun updateCompletedDates(id: Long, completedDateKeys: String)
+
+  @Query("DELETE FROM habits")
+  suspend fun clearAll()
+}
+
 

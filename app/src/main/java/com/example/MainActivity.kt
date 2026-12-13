@@ -18,14 +18,17 @@ import com.example.data.model.AppThemeMode
 import com.example.ui.BachatViewModel
 import com.example.ui.navigation.BachatMainContainer
 import com.example.ui.theme.MyApplicationTheme
+import com.example.worker.RecurringBillAndAlertWorker
 
 class MainActivity : FragmentActivity() {
   private var quickAddTrigger by mutableStateOf(false)
+  private var openHabitsTrigger by mutableStateOf(false)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
+    RecurringBillAndAlertWorker.schedule(this)
     handleIntentAction(intent)
 
     setContent {
@@ -39,14 +42,18 @@ class MainActivity : FragmentActivity() {
       }
 
       SideEffect {
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
+        val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+        insetsController.isAppearanceLightStatusBars = !darkTheme
+        insetsController.isAppearanceLightNavigationBars = !darkTheme
       }
 
       MyApplicationTheme(themeMode = appSettings.themeMode) {
         BachatMainContainer(
           viewModel = viewModel,
           quickAddTrigger = quickAddTrigger,
-          onQuickAddHandled = { quickAddTrigger = false }
+          onQuickAddHandled = { quickAddTrigger = false },
+          openHabitsTrigger = openHabitsTrigger,
+          onOpenHabitsHandled = { openHabitsTrigger = false }
         )
       }
     }
@@ -60,9 +67,13 @@ class MainActivity : FragmentActivity() {
 
   private fun handleIntentAction(intent: Intent?) {
     val quickAction = intent?.getStringExtra("quick_action")
-    if (quickAction == "new_transaction") {
+    if (quickAction == "new_transaction" || intent?.action == "com.example.ACTION_QUICK_ADD") {
       quickAddTrigger = true
+    }
+    if (intent?.getStringExtra("open_screen") == "habit_tracker") {
+      openHabitsTrigger = true
     }
   }
 }
+
 

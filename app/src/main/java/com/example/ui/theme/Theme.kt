@@ -1,38 +1,76 @@
 package com.example.ui.theme
-import androidx.compose.runtime.staticCompositionLocalOf
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.example.data.model.AppThemeMode
 
 data class BachatColors(
   val background: Color,
+  val cardBackground: Color,
   val surface: Color,
+  val selectedSegmentBg: Color,
   val textPrimary: Color,
   val textSecondary: Color,
-  val divider: Color
+  val divider: Color,
+  val ink: Color,
+  val onInk: Color,
+  val successTint: Color,
+  val successText: Color,
+  val dangerTint: Color,
+  val dangerText: Color,
+  val warningTint: Color,
+  val warningText: Color,
+  val indigoTint: Color,
+  val indigoText: Color,
+  val isDark: Boolean
 )
 
 val LightBachatColors = BachatColors(
   background = BachatBackground,
+  cardBackground = Color.White,
   surface = BachatSurface,
+  selectedSegmentBg = Color.White,
   textPrimary = BachatTextPrimary,
   textSecondary = BachatTextSecondary,
-  divider = BachatDivider
+  divider = BachatDivider,
+  ink = BachatInk,
+  onInk = BachatOnColor,
+  successTint = BachatSuccessTint,
+  successText = BachatSuccessTextLight,
+  dangerTint = BachatDangerTint,
+  dangerText = BachatDangerTextLight,
+  warningTint = BachatWarningTint,
+  warningText = BachatWarningTextLight,
+  indigoTint = BachatAccentIndigoTint,
+  indigoText = BachatIndigoTextLight,
+  isDark = false
 )
 
 val DarkBachatColors = BachatColors(
   background = BachatBackgroundDark,
+  cardBackground = BachatCardDark,
   surface = BachatSurfaceDark,
+  selectedSegmentBg = BachatSelectedSegmentDark,
   textPrimary = BachatTextPrimaryDark,
   textSecondary = BachatTextSecondaryDark,
-  divider = BachatDividerDark
+  divider = BachatDividerDark,
+  ink = BachatInkDark,
+  onInk = BachatOnInkDark,
+  successTint = BachatSuccessTintDark,
+  successText = BachatSuccessTextDark,
+  dangerTint = BachatDangerTintDark,
+  dangerText = BachatDangerTextDark,
+  warningTint = BachatWarningTintDark,
+  warningText = BachatWarningTextDark,
+  indigoTint = BachatAccentIndigoTintDark,
+  indigoText = BachatIndigoTextDark,
+  isDark = true
 )
-
 
 val LocalBachatColors = staticCompositionLocalOf { LightBachatColors }
 
@@ -59,26 +97,26 @@ private val LightColorScheme = lightColorScheme(
   error = BachatDanger,
   onError = BachatOnColor,
   errorContainer = BachatDangerTint,
-  onErrorContainer = BachatDanger
+  onErrorContainer = BachatDangerTextLight
 )
 
 private val DarkColorScheme = darkColorScheme(
   primary = BachatInkDark,
-  onPrimary = BachatBackgroundDark,
+  onPrimary = BachatOnInkDark,
   primaryContainer = BachatSurfaceDark,
   onPrimaryContainer = BachatTextPrimaryDark,
   secondary = BachatTextSecondaryDark,
-  onSecondary = BachatBackgroundDark,
+  onSecondary = BachatOnInkDark,
   background = BachatBackgroundDark,
   onBackground = BachatTextPrimaryDark,
-  surface = BachatSurfaceDark,
+  surface = BachatCardDark,
   onSurface = BachatTextPrimaryDark,
   surfaceVariant = BachatSurfaceDark,
   onSurfaceVariant = BachatTextSecondaryDark,
   outline = BachatDividerDark,
   error = BachatDanger,
   onError = BachatOnColor,
-  errorContainer = Color(0xFF450A0A),
+  errorContainer = BachatDangerTintDark,
   onErrorContainer = Color(0xFFFCA5A5)
 )
 
@@ -89,8 +127,13 @@ fun MyApplicationTheme(
   dynamicColor: Boolean = false,
   content: @Composable () -> Unit
 ) {
-  val colorScheme = LightColorScheme
-  val bachatColors = LightBachatColors
+  val useDarkTheme = when (themeMode) {
+    AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+    AppThemeMode.DARK -> true
+    AppThemeMode.LIGHT -> darkTheme
+  }
+  val colorScheme = if (useDarkTheme) DarkColorScheme else LightColorScheme
+  val bachatColors = if (useDarkTheme) DarkBachatColors else LightBachatColors
 
   androidx.compose.runtime.CompositionLocalProvider(LocalBachatColors provides bachatColors) {
     MaterialTheme(

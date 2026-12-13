@@ -1,11 +1,13 @@
 package com.example.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,10 +21,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -65,12 +65,7 @@ import com.example.ui.components.ConfirmDialog
 import com.example.ui.components.SegmentedToggle
 import com.example.ui.components.getCategoryIcon
 import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDangerTint
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
+import com.example.ui.theme.BachatTheme
 
 val PRESET_CATEGORY_COLORS = listOf(
   0xFF4338CA, // Indigo
@@ -91,10 +86,11 @@ fun CategoryManagementSheet(
   categories: List<CategoryItem>,
   onDismiss: () -> Unit,
   onAddCategory: (name: String, type: TransactionType, iconName: String, colorHex: Long) -> Unit,
-  onUpdateCategory: (CategoryItem) -> Unit,
+  onUpdateCategory: (CategoryItem, oldName: String) -> Unit,
   onDeleteCategory: (CategoryItem) -> Unit,
   onResetDefaults: () -> Unit
 ) {
+  val colors = BachatTheme.colors
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var selectedTab by remember { mutableStateOf(0) } // 0: Expense, 1: Income
   var showAddEditSheet by remember { mutableStateOf(false) }
@@ -110,14 +106,14 @@ fun CategoryManagementSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    containerColor = Color.White,
+    containerColor = colors.cardBackground,
     dragHandle = {
       Box(
         modifier = Modifier
           .padding(top = 12.dp, bottom = 6.dp)
           .size(width = 36.dp, height = 4.dp)
           .clip(RoundedCornerShape(999.dp))
-          .background(BachatTextSecondary.copy(alpha = 0.3f))
+          .background(colors.textSecondary.copy(alpha = 0.3f))
       )
     }
   ) {
@@ -127,7 +123,6 @@ fun CategoryManagementSheet(
         .padding(horizontal = 24.dp, vertical = 8.dp)
         .testTag("category_management_sheet")
     ) {
-      // Header Row
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -138,12 +133,12 @@ fun CategoryManagementSheet(
             text = "Manage Categories",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary
+            color = colors.textPrimary
           )
           Text(
             text = "Customize names, icons and color tags",
             fontSize = 12.5.sp,
-            color = BachatTextSecondary
+            color = colors.textSecondary
           )
         }
 
@@ -151,15 +146,14 @@ fun CategoryManagementSheet(
           Icon(
             imageVector = Icons.Default.Close,
             contentDescription = "Close",
-            tint = BachatTextSecondary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp)
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(12.dp))
 
-      // Expense / Income Segmented Toggle
       SegmentedToggle(
         options = listOf(
           "Expenses (${categories.count { it.type == TransactionType.EXPENSE }})",
@@ -169,9 +163,8 @@ fun CategoryManagementSheet(
         onSelect = { selectedTab = it }
       )
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(12.dp))
 
-      // Categories List
       LazyColumn(
         modifier = Modifier
           .fillMaxWidth()
@@ -197,9 +190,8 @@ fun CategoryManagementSheet(
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(12.dp))
 
-      // Action Buttons: "+ Add Category" & "Reset Defaults"
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -207,7 +199,9 @@ fun CategoryManagementSheet(
         OutlinedButton(
           onClick = { showResetConfirm = true },
           shape = RoundedCornerShape(999.dp),
-          colors = ButtonDefaults.outlinedButtonColors(contentColor = BachatTextSecondary),
+          border = BorderStroke(1.dp, colors.divider),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.textPrimary),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
           modifier = Modifier
             .weight(0.38f)
             .height(48.dp)
@@ -219,7 +213,7 @@ fun CategoryManagementSheet(
             modifier = Modifier.size(16.dp)
           )
           Spacer(modifier = Modifier.width(4.dp))
-          Text("Reset", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+          Text("Reset", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
 
         Button(
@@ -229,9 +223,10 @@ fun CategoryManagementSheet(
           },
           shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = BachatInk,
-            contentColor = BachatOnColor
+            containerColor = colors.ink,
+            contentColor = colors.onInk
           ),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           modifier = Modifier
             .weight(0.62f)
             .height(48.dp)
@@ -243,15 +238,14 @@ fun CategoryManagementSheet(
             modifier = Modifier.size(18.dp)
           )
           Spacer(modifier = Modifier.width(6.dp))
-          Text("Add Category", fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+          Text("Add Category", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
       }
 
-      Spacer(modifier = Modifier.height(28.dp))
+      Spacer(modifier = Modifier.height(16.dp))
     }
   }
 
-  // Add / Edit Category Dialog / Sheet
   if (showAddEditSheet) {
     AddEditCategorySheet(
       initialCategory = editingCategory,
@@ -269,7 +263,8 @@ fun CategoryManagementSheet(
               type = type,
               iconName = iconName,
               colorHex = colorHex
-            )
+            ),
+            currentEdit.name
           )
         } else {
           onAddCategory(name, type, iconName, colorHex)
@@ -280,7 +275,6 @@ fun CategoryManagementSheet(
     )
   }
 
-  // Delete Category Confirmation Dialog
   categoryToDelete?.let { cat ->
     ConfirmDialog(
       title = "Delete '${cat.name}'?",
@@ -297,7 +291,6 @@ fun CategoryManagementSheet(
     )
   }
 
-  // Reset Confirmation Dialog
   if (showResetConfirm) {
     ConfirmDialog(
       title = "Reset to Default Categories?",
@@ -322,6 +315,7 @@ fun CategoryListItem(
   onDelete: () -> Unit,
   modifier: Modifier = Modifier
 ) {
+  val colors = BachatTheme.colors
   val icon = getCategoryIcon(category.name, category.iconName)
   val catColor = Color(category.colorHex)
   val tintColor = catColor.copy(alpha = 0.15f)
@@ -330,7 +324,7 @@ fun CategoryListItem(
     modifier = modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(18.dp))
-      .background(BachatSurface)
+      .background(colors.surface)
       .padding(horizontal = 14.dp, vertical = 12.dp)
       .testTag("category_item_${category.name}"),
     verticalAlignment = Alignment.CenterVertically,
@@ -363,14 +357,14 @@ fun CategoryListItem(
             text = category.name,
             fontSize = 15.5.sp,
             fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary
+            color = colors.textPrimary
           )
           if (category.isDefault) {
             Spacer(modifier = Modifier.width(6.dp))
             BadgePill(
               text = "Default",
-              backgroundColor = Color.White,
-              textColor = BachatTextSecondary
+              backgroundColor = colors.cardBackground,
+              textColor = colors.textSecondary
             )
           }
         }
@@ -378,12 +372,11 @@ fun CategoryListItem(
         Text(
           text = if (category.type == TransactionType.EXPENSE) "Expense Category" else "Income Category",
           fontSize = 11.5.sp,
-          color = BachatTextSecondary
+          color = colors.textSecondary
         )
       }
     }
 
-    // Action buttons: Edit Icon/Name & Delete
     Row(verticalAlignment = Alignment.CenterVertically) {
       IconButton(
         onClick = onEdit,
@@ -394,7 +387,7 @@ fun CategoryListItem(
         Icon(
           imageVector = Icons.Default.Edit,
           contentDescription = "Edit Category",
-          tint = BachatTextSecondary,
+          tint = colors.textSecondary,
           modifier = Modifier.size(18.dp)
         )
       }
@@ -408,7 +401,7 @@ fun CategoryListItem(
         Icon(
           imageVector = Icons.Default.Delete,
           contentDescription = "Delete Category",
-          tint = BachatDanger,
+          tint = colors.dangerText,
           modifier = Modifier.size(18.dp)
         )
       }
@@ -424,6 +417,7 @@ fun AddEditCategorySheet(
   onDismiss: () -> Unit,
   onSave: (name: String, type: TransactionType, iconName: String, colorHex: Long) -> Unit
 ) {
+  val colors = BachatTheme.colors
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val isEditing = initialCategory != null
 
@@ -437,23 +431,22 @@ fun AddEditCategorySheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    containerColor = Color.White,
+    containerColor = colors.cardBackground,
     dragHandle = {
       Box(
         modifier = Modifier
-          .padding(top = 12.dp, bottom = 6.dp)
+          .padding(top = 8.dp, bottom = 4.dp)
           .size(width = 36.dp, height = 4.dp)
           .clip(RoundedCornerShape(999.dp))
-          .background(BachatTextSecondary.copy(alpha = 0.3f))
+          .background(colors.textSecondary.copy(alpha = 0.3f))
       )
     }
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
         .imePadding()
-        .padding(horizontal = 24.dp, vertical = 8.dp)
+        .padding(horizontal = 20.dp, vertical = 4.dp)
         .testTag("add_edit_category_sheet")
     ) {
       // Header
@@ -464,38 +457,38 @@ fun AddEditCategorySheet(
       ) {
         Text(
           text = if (isEditing) "Edit Category" else "Add New Category",
-          fontSize = 20.sp,
+          fontSize = 18.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
 
         IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
           Icon(
             imageVector = Icons.Default.Close,
             contentDescription = "Close",
-            tint = BachatTextSecondary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp)
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // Live Category Preview Avatar & Title
+      // Live Category Preview
       Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = BachatSurface),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface),
         modifier = Modifier.fillMaxWidth()
       ) {
         Row(
           modifier = Modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
           verticalAlignment = Alignment.CenterVertically
         ) {
           Box(
             modifier = Modifier
-              .size(54.dp)
+              .size(44.dp)
               .clip(CircleShape)
               .background(Color(selectedColorHex).copy(alpha = 0.18f)),
             contentAlignment = Alignment.Center
@@ -504,54 +497,51 @@ fun AddEditCategorySheet(
               imageVector = CATEGORY_ICON_MAP[selectedIconName] ?: Icons.Default.Restaurant,
               contentDescription = null,
               tint = Color(selectedColorHex),
-              modifier = Modifier.size(28.dp)
+              modifier = Modifier.size(22.dp)
             )
           }
 
-          Spacer(modifier = Modifier.width(14.dp))
+          Spacer(modifier = Modifier.width(12.dp))
 
           Column {
             Text(
               text = if (name.isBlank()) "Category Name" else name,
-              fontSize = 17.sp,
+              fontSize = 16.sp,
               fontWeight = FontWeight.Bold,
-              color = if (name.isBlank()) BachatTextSecondary else BachatTextPrimary
+              color = if (name.isBlank()) colors.textSecondary else colors.textPrimary
             )
             Text(
               text = "${type.name.lowercase().replaceFirstChar { it.uppercase() }} · Icon: $selectedIconName",
-              fontSize = 12.sp,
-              color = BachatTextSecondary
+              fontSize = 11.5.sp,
+              color = colors.textSecondary
             )
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       // 1. Category Name Input
-      Text(
-        text = "CATEGORY NAME",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
       OutlinedTextField(
         value = name,
         onValueChange = {
           name = it
           errorMessage = null
         },
-        placeholder = { Text("e.g. Groceries, Coffee, Gym, Freelance", fontSize = 14.sp) },
+        placeholder = { Text("Category Name (e.g. Groceries, Coffee, Gym)", fontSize = 13.sp, color = colors.textSecondary) },
         singleLine = true,
         isError = errorMessage != null,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = BachatInk,
-          unfocusedBorderColor = Color(0xFFE2E8F0),
-          focusedContainerColor = Color.White,
-          unfocusedContainerColor = BachatSurface
+          focusedBorderColor = colors.ink,
+          unfocusedBorderColor = colors.divider,
+          focusedContainerColor = colors.surface,
+          unfocusedContainerColor = colors.surface,
+          focusedTextColor = colors.textPrimary,
+          unfocusedTextColor = colors.textPrimary,
+          focusedPlaceholderColor = colors.textSecondary,
+          unfocusedPlaceholderColor = colors.textSecondary,
+          cursorColor = colors.ink
         ),
         modifier = Modifier
           .fillMaxWidth()
@@ -560,23 +550,15 @@ fun AddEditCategorySheet(
       if (errorMessage != null) {
         Text(
           text = errorMessage!!,
-          fontSize = 12.sp,
-          color = BachatDanger,
-          modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+          fontSize = 11.5.sp,
+          color = colors.dangerText,
+          modifier = Modifier.padding(top = 2.dp, start = 4.dp)
         )
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       // 2. Type Selector
-      Text(
-        text = "TRANSACTION TYPE",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
       SegmentedToggle(
         options = listOf("Expense", "Income"),
         selectedIndex = if (type == TransactionType.EXPENSE) 0 else 1,
@@ -585,29 +567,28 @@ fun AddEditCategorySheet(
         }
       )
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       // 3. Icon Palette Grid
       Text(
-        text = "CHOOSE ICON (${CATEGORY_ICON_MAP.size} AVAILABLE)",
-        fontSize = 11.5.sp,
+        text = "CHOOSE ICON (${CATEGORY_ICON_MAP.size})",
+        fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
+        color = colors.textSecondary
       )
-      Spacer(modifier = Modifier.height(8.dp))
-      
-      // Grid of icon buttons
+      Spacer(modifier = Modifier.height(6.dp))
+
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .height(160.dp)
-          .clip(RoundedCornerShape(18.dp))
-          .background(BachatSurface)
+          .height(116.dp)
+          .clip(RoundedCornerShape(16.dp))
+          .background(colors.surface)
           .padding(8.dp)
       ) {
         LazyVerticalGrid(
-          columns = GridCells.Adaptive(minSize = 44.dp),
+          columns = GridCells.Adaptive(minSize = 42.dp),
           verticalArrangement = Arrangement.spacedBy(8.dp),
           horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -616,12 +597,12 @@ fun AddEditCategorySheet(
             val isSelected = selectedIconName == iconKey
             Box(
               modifier = Modifier
-                .size(44.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(if (isSelected) Color(selectedColorHex) else Color.White)
+                .background(if (isSelected) Color(selectedColorHex) else colors.cardBackground)
                 .border(
                   width = if (isSelected) 2.dp else 0.5.dp,
-                  color = if (isSelected) Color(selectedColorHex) else Color(0xFFE2E8F0),
+                  color = if (isSelected) Color(selectedColorHex) else colors.divider,
                   shape = CircleShape
                 )
                 .clickable { selectedIconName = iconKey }
@@ -631,25 +612,17 @@ fun AddEditCategorySheet(
               Icon(
                 imageVector = iconVec,
                 contentDescription = iconKey,
-                tint = if (isSelected) Color.White else BachatTextPrimary,
-                modifier = Modifier.size(20.dp)
+                tint = if (isSelected) Color.White else colors.textPrimary,
+                modifier = Modifier.size(19.dp)
               )
             }
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 4. Color Palette Picker
-      Text(
-        text = "ACCENT COLOR",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
       Spacer(modifier = Modifier.height(8.dp))
+
+      // 4. Accent Color Dots
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -659,12 +632,12 @@ fun AddEditCategorySheet(
           val isSelected = selectedColorHex == colorVal
           Box(
             modifier = Modifier
-              .size(30.dp)
+              .size(28.dp)
               .clip(CircleShape)
               .background(Color(colorVal))
               .clickable { selectedColorHex = colorVal }
               .then(
-                if (isSelected) Modifier.border(2.5.dp, Color.White, CircleShape).border(4.dp, Color(colorVal), CircleShape)
+                if (isSelected) Modifier.border(2.dp, colors.cardBackground, CircleShape).border(3.5.dp, Color(colorVal), CircleShape)
                 else Modifier
               ),
             contentAlignment = Alignment.Center
@@ -674,14 +647,14 @@ fun AddEditCategorySheet(
                 imageVector = Icons.Default.Check,
                 contentDescription = "Selected",
                 tint = Color.White,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
               )
             }
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(24.dp))
+      Spacer(modifier = Modifier.height(14.dp))
 
       // Save Button
       Button(
@@ -695,22 +668,24 @@ fun AddEditCategorySheet(
         },
         shape = RoundedCornerShape(999.dp),
         colors = ButtonDefaults.buttonColors(
-          containerColor = BachatInk,
-          contentColor = BachatOnColor
+          containerColor = colors.ink,
+          contentColor = colors.onInk
         ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         modifier = Modifier
           .fillMaxWidth()
-          .height(50.dp)
+          .height(48.dp)
           .testTag("save_category_button")
       ) {
         Text(
           text = if (isEditing) "Update Category" else "Create Category",
           fontSize = 15.sp,
-          fontWeight = FontWeight.Bold
+          fontWeight = FontWeight.Bold,
+          maxLines = 1
         )
       }
 
-      Spacer(modifier = Modifier.height(24.dp))
+      Spacer(modifier = Modifier.height(14.dp))
     }
   }
 }

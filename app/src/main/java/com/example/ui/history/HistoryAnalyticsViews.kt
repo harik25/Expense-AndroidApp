@@ -1,18 +1,19 @@
 package com.example.ui.history
 
 import android.app.DatePickerDialog
-import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,47 +24,43 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.EventRepeat
-import androidx.compose.material.icons.filled.AllInclusive
-import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.ReceiptLong
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.TrendingDown
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import com.example.ui.components.AppCard
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,11 +69,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
-import androidx.compose.foundation.BorderStroke
 import com.example.data.model.AccountTag
 import com.example.data.model.CategoryItem
 import com.example.data.model.DEFAULT_CATEGORIES
@@ -89,43 +85,30 @@ import com.example.data.model.VisibilityFilter
 import com.example.data.model.formatRupee
 import com.example.ui.AnalyticsUiState
 import com.example.ui.FilterState
+import com.example.ui.components.AppCard
 import com.example.ui.components.BachatFilterChip
 import com.example.ui.components.BadgePill
+import com.example.ui.components.CategoryBudgetProgressCard
 import com.example.ui.components.DonutChart
 import com.example.ui.components.EmptyState
+import com.example.ui.components.MonthOverMonthInsightsCard
 import com.example.ui.components.RowActionPopup
 import com.example.ui.components.SegmentedToggle
-import com.example.ui.components.SpendBarItem
 import com.example.ui.components.SpendingComparisonCard
-import com.example.ui.components.ThinProgressBar
 import com.example.ui.components.TransactionRow
 import com.example.ui.components.WeeklySpendBarChart
 import com.example.ui.components.getCategoryIcon
+import com.example.ui.theme.BachatAccentIndigo
+import com.example.ui.theme.BachatDanger
+import com.example.ui.theme.BachatSuccess
+import com.example.ui.theme.BachatTheme
+import com.example.ui.theme.BachatWarning
+import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.io.File
-import com.example.ui.theme.BachatAccentIndigo
-import com.example.ui.theme.BachatAccentIndigoTint
-import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDangerTint
-import com.example.ui.theme.BachatDivider
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.collectLatest
-import com.example.ui.theme.BachatSuccess
-import com.example.ui.components.CategoryBudgetProgressCard
-import com.example.ui.components.MonthOverMonthInsightsCard
-import com.example.ui.components.OverspendAlertBanner
-import com.example.ui.theme.BachatSuccessTint
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -144,8 +127,10 @@ fun HistoryAnalyticsScreen(
   onEditTransaction: (Transaction) -> Unit,
   onDeleteTransaction: (Transaction) -> Unit,
   onRequestSecretUnlock: (() -> Unit) -> Unit,
+  onNavigateToGoals: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
+  val colors = BachatTheme.colors
   var showFilterSheet by remember { mutableStateOf(false) }
   var selectedTxForAction by remember { mutableStateOf<Transaction?>(null) }
   val context = LocalContext.current
@@ -163,7 +148,7 @@ fun HistoryAnalyticsScreen(
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
-      context.startActivity(Intent.createChooser(shareIntent, "Share Bachat Statement"))
+      context.startActivity(Intent.createChooser(shareIntent, "Share Expense Statement"))
     } catch (e: Exception) {
       Toast.makeText(context, "Export error: ${e.message}", Toast.LENGTH_SHORT).show()
     }
@@ -174,8 +159,8 @@ fun HistoryAnalyticsScreen(
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .background(Color.White)
-          .padding(horizontal = 12.dp, vertical = 8.dp)
+          .background(colors.background)
+          .padding(horizontal = 12.dp, vertical = 6.dp)
       ) {
         IconButton(
           onClick = onBackClick,
@@ -184,7 +169,7 @@ fun HistoryAnalyticsScreen(
           Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = "Back",
-            tint = BachatTextPrimary
+            tint = colors.textPrimary
           )
         }
 
@@ -192,16 +177,15 @@ fun HistoryAnalyticsScreen(
           text = "History & Analytics",
           fontSize = 20.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary,
+          color = colors.textPrimary,
           modifier = Modifier.align(Alignment.Center)
         )
 
-        // Filter button (Black circle with sliders icon)
         Box(
           modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(BachatInk)
+            .background(colors.ink)
             .align(Alignment.CenterEnd)
             .clickable { showFilterSheet = true }
             .testTag("filter_button"),
@@ -210,13 +194,13 @@ fun HistoryAnalyticsScreen(
           Icon(
             imageVector = Icons.Default.Tune,
             contentDescription = "Filter",
-            tint = BachatOnColor,
+            tint = colors.onInk,
             modifier = Modifier.size(20.dp)
           )
         }
       }
     },
-    containerColor = Color.White,
+    containerColor = colors.background,
     modifier = modifier.testTag("history_analytics_screen")
   ) { padding ->
     Box(
@@ -225,42 +209,93 @@ fun HistoryAnalyticsScreen(
         .padding(padding),
       contentAlignment = Alignment.TopCenter
     ) {
+      // Non-scrollable single-screen frame
       Column(
         modifier = Modifier
           .fillMaxSize()
           .widthIn(max = 680.dp)
           .padding(horizontal = 20.dp)
       ) {
-      Spacer(modifier = Modifier.height(4.dp))
-
-      // Tab selector: Analytics / Activity
-      SegmentedToggle(
-        options = listOf("Analytics", "Activity"),
-        selectedIndex = selectedTab,
-        onSelect = { onTabSelect(it) }
-      )
-
-      Spacer(modifier = Modifier.height(14.dp))
-
-      if (selectedTab == 0) {
-        // TAB 1: ANALYTICS
-        AnalyticsContent(
-          analyticsState = analyticsState,
-          filteredTransactions = filteredTransactions,
-          filterState = filterState
+        // Tab selector: Analytics / Activity
+        SegmentedToggle(
+          options = listOf("Analytics", "Activity"),
+          selectedIndex = selectedTab,
+          onSelect = { onTabSelect(it) }
         )
-      } else {
-        // TAB 2: ACTIVITY
-        ActivityContent(
-          transactions = filteredTransactions,
-          filterState = filterState,
-          onResetFilter = onResetFilter,
-          onExportPdf = { handleSharePdf() },
-          onTransactionClick = { tx -> selectedTxForAction = tx }
-        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Quick 1-Tap Period Selector Strip
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          listOf(TimePeriod.TODAY, TimePeriod.WEEK, TimePeriod.MONTH, TimePeriod.ALL).forEach { period ->
+            val selected = filterState.timePeriod == period
+            Box(
+              modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (selected) colors.ink else colors.surface)
+                .clickable { onUpdateFilter { copy(timePeriod = period) } }
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(
+                text = period.displayName,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) colors.onInk else colors.textSecondary
+              )
+            }
+          }
+          if (filterState.timePeriod == TimePeriod.CUSTOM) {
+            Box(
+              modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(colors.ink)
+                .clickable { showFilterSheet = true }
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+            ) {
+              Text(
+                text = "Custom",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = colors.onInk
+              )
+            }
+          }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+        ) {
+          if (selectedTab == 0) {
+            AnalyticsContent(
+              analyticsState = analyticsState,
+              filteredTransactions = filteredTransactions,
+              onNavigateToGoals = onNavigateToGoals
+            )
+          } else {
+            ActivityContent(
+              transactions = filteredTransactions,
+              filterState = filterState,
+              onResetFilter = onResetFilter,
+              onExportPdf = { handleSharePdf() },
+              onTransactionClick = { tx -> selectedTxForAction = tx }
+            )
+          }
+        }
+
+        // Fixed clearance for floating bottom dock
+        Spacer(modifier = Modifier.height(84.dp))
       }
     }
-  }
   }
 
   // RowActionPopup for Transactions
@@ -292,27 +327,26 @@ fun HistoryAnalyticsScreen(
 fun AnalyticsContent(
   analyticsState: AnalyticsUiState,
   filteredTransactions: List<Transaction>,
-  filterState: FilterState
+  onNavigateToGoals: () -> Unit = {}
 ) {
+  val colors = BachatTheme.colors
+  val scope = rememberCoroutineScope()
+  val insightPagerState = rememberPagerState(pageCount = { 4 })
+
+  // Non-scrollable vertical frame with swipable / tappable insight deck
   Column(
     modifier = Modifier
       .fillMaxSize()
-      .verticalScroll(rememberScrollState())
-      .padding(bottom = 80.dp)
       .testTag("analytics_content"),
     verticalArrangement = Arrangement.spacedBy(10.dp)
   ) {
-    // 1. Executive Cash Flow & Financial Health Card
+    // 1. Fixed Cash Flow Summary Card
     AppCard(
       modifier = Modifier
         .fillMaxWidth()
         .testTag("period_summary_card")
     ) {
-      Column(
-        modifier = Modifier
-          .fillMaxWidth()
-      ) {
-        // Top Header: Label + Savings Rate Badge + Comparison Pill
+      Column(modifier = Modifier.fillMaxWidth()) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -323,13 +357,13 @@ fun AnalyticsContent(
               modifier = Modifier
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(BachatAccentIndigoTint),
+                .background(colors.indigoTint),
               contentAlignment = Alignment.Center
             ) {
               Icon(
                 imageVector = Icons.Default.TrendingUp,
                 contentDescription = null,
-                tint = BachatAccentIndigo,
+                tint = colors.indigoText,
                 modifier = Modifier.size(13.dp)
               )
             }
@@ -339,7 +373,7 @@ fun AnalyticsContent(
               fontSize = 11.sp,
               fontWeight = FontWeight.Bold,
               letterSpacing = 0.5.sp,
-              color = BachatTextSecondary
+              color = colors.textSecondary
             )
           }
 
@@ -347,334 +381,316 @@ fun AnalyticsContent(
             val isLower = analyticsState.isLower
             BadgePill(
               text = (if (isLower) "↓ " else "↑ ") + "${analyticsState.comparisonPercentage.toInt()}% vs last",
-              backgroundColor = if (isLower) BachatSuccessTint else BachatDangerTint,
-              textColor = if (isLower) BachatSuccess else BachatDanger
+              backgroundColor = if (isLower) colors.successTint else colors.dangerTint,
+              textColor = if (isLower) colors.successText else colors.dangerText
             )
           }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically
         ) {
-          // Income
           Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Icon(
                 imageVector = Icons.Default.ArrowDownward,
                 contentDescription = "Income",
-                tint = BachatSuccess,
-                modifier = Modifier.size(14.dp)
+                tint = colors.successText,
+                modifier = Modifier.size(13.dp)
               )
               Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "Income",
-                fontSize = 12.sp,
-                color = BachatTextSecondary
-              )
+              Text(text = "Income", fontSize = 11.5.sp, color = colors.textSecondary)
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
               text = formatRupee(analyticsState.periodIncome),
-              fontSize = 16.sp,
+              fontSize = 15.5.sp,
               fontWeight = FontWeight.Bold,
-              color = BachatTextPrimary
+              color = colors.textPrimary
             )
           }
 
-          // Expense
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Icon(
                 imageVector = Icons.Default.ArrowUpward,
                 contentDescription = "Expense",
-                tint = BachatDanger,
-                modifier = Modifier.size(14.dp)
+                tint = colors.dangerText,
+                modifier = Modifier.size(13.dp)
               )
               Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "Expense",
-                fontSize = 12.sp,
-                color = BachatTextSecondary
-              )
+              Text(text = "Expense", fontSize = 11.5.sp, color = colors.textSecondary)
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
               text = formatRupee(analyticsState.periodExpense),
-              fontSize = 16.sp,
+              fontSize = 15.5.sp,
               fontWeight = FontWeight.Bold,
-              color = BachatTextPrimary
+              color = colors.textPrimary
             )
           }
 
-          // Average
           Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically) {
               Icon(
                 imageVector = Icons.Default.DateRange,
                 contentDescription = "Average",
-                tint = BachatTextSecondary,
-                modifier = Modifier.size(14.dp)
+                tint = colors.textSecondary,
+                modifier = Modifier.size(13.dp)
               )
               Spacer(modifier = Modifier.width(4.dp))
-              Text(
-                text = "Daily Avg",
-                fontSize = 12.sp,
-                color = BachatTextSecondary
-              )
+              Text(text = "Daily Avg", fontSize = 11.5.sp, color = colors.textSecondary)
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
               text = formatRupee(analyticsState.dailyAverage),
-              fontSize = 16.sp,
+              fontSize = 15.5.sp,
               fontWeight = FontWeight.Bold,
-              color = BachatTextPrimary
+              color = colors.textPrimary
             )
           }
         }
       }
     }
 
-    // 2. Spending Breakdown Visualizer Card
-    AppCard(
-      modifier = Modifier
-        .fillMaxWidth()
-        .testTag("breakdown_card")
-    ) {
-      Column(
+    // 2. Compact Alert Strip if overspending or warning
+    if (analyticsState.overspendAlerts.isNotEmpty()) {
+      val alert = analyticsState.overspendAlerts.firstOrNull { it.isExceeded } ?: analyticsState.overspendAlerts.first()
+      val isExceeded = alert.isExceeded
+      val accent = if (isExceeded) colors.dangerText else colors.warningText
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isExceeded) colors.dangerTint else colors.warningTint,
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
         modifier = Modifier
           .fillMaxWidth()
+          .clickable { onNavigateToGoals() }
+          .testTag("overspend_alert_banner")
       ) {
-        // Header: Category Share Title & Top Category Badge
         Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Text(
-            text = "Spending Breakdown",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary
-          )
-
-          if (analyticsState.topCategory.isNotBlank()) {
-            BadgePill(
-              text = "Top: ${analyticsState.topCategory}",
-              backgroundColor = BachatSurface,
-              textColor = BachatTextPrimary,
-              icon = getCategoryIcon(analyticsState.topCategory),
-              iconTint = BachatTextPrimary
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Spending Breakdown Chart + Category Legend
-        DonutChart(
-          totalAmount = analyticsState.periodExpense,
-          segments = analyticsState.donutSegments,
-          modifier = Modifier.fillMaxWidth()
-        )
-      }
-    }
-
-    // 3. Spending Trend Chart Card (if Week or Month)
-    if (filterState.timePeriod == TimePeriod.WEEK || filterState.timePeriod == TimePeriod.MONTH) {
-      val trendBars = remember(filteredTransactions, filterState) {
-        calculateTrendBarItems(filteredTransactions, filterState)
-      }
-
-      AppCard(
-        modifier = Modifier
-          .fillMaxWidth()
-          .testTag("spending_trend_card")
-      ) {
-        Column(
           modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          Icon(
+            imageVector = if (isExceeded) Icons.Default.ErrorOutline else Icons.Default.Warning,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(15.dp)
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = if (isExceeded) {
+              "${alert.category} exceeded by ${formatRupee(alert.overspendAmount)}"
+            } else {
+              "${alert.category} at ${alert.percentageUsed.toInt()}% of budget"
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+    }
+
+    // 3. Insight Deck Sub-Tabs (Breakdown | Trends | Budgets | Compare)
+    val subTabs = listOf("Breakdown", "Trends", "Budgets", "Compare")
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(14.dp))
+        .background(colors.surface)
+        .border(0.8.dp, colors.divider, RoundedCornerShape(14.dp))
+        .padding(4.dp),
+      horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+      subTabs.forEachIndexed { index, label ->
+        val isSelected = insightPagerState.currentPage == index
+        Box(
+          modifier = Modifier
+            .weight(1f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isSelected) colors.selectedSegmentBg else Color.Transparent)
+            .clickable { scope.launch { insightPagerState.animateScrollToPage(index) } }
+            .padding(vertical = 7.dp, horizontal = 4.dp),
+          contentAlignment = Alignment.Center
         ) {
           Text(
-            text = "Spending Trend",
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            color = if (isSelected) colors.ink else colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
+        }
+      }
+    }
 
-          Spacer(modifier = Modifier.height(12.dp))
+    // 4. Swipeable Insight Deck filling remaining viewport height
+    HorizontalPager(
+      state = insightPagerState,
+      modifier = Modifier
+        .fillMaxWidth()
+        .weight(1f)
+    ) { page ->
+      when (page) {
+        0 -> {
+          // Slide 0: Spending Breakdown Donut Card
+          AppCard(
+            modifier = Modifier
+              .fillMaxSize()
+              .testTag("breakdown_card")
+          ) {
+            Column(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.SpaceBetween
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+              ) {
+                Text(
+                  text = "Spending Breakdown",
+                  fontSize = 15.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = colors.textPrimary
+                )
 
-          val expenses = filteredTransactions.filter { it.type == TransactionType.EXPENSE }
-          if (expenses.isEmpty()) {
-            EmptyState(
-              icon = Icons.Default.TrendingDown,
-              message = "No expenses in this period",
-              helperText = "Expenses will appear here as you log them"
-            )
+                if (analyticsState.topCategory.isNotBlank() && analyticsState.donutSegments.isNotEmpty()) {
+                  BadgePill(
+                    text = "Top: ${analyticsState.topCategory}",
+                    backgroundColor = colors.surface,
+                    textColor = colors.textPrimary,
+                    icon = getCategoryIcon(analyticsState.topCategory),
+                    iconTint = colors.textPrimary
+                  )
+                }
+              }
+
+              Box(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .weight(1f),
+                contentAlignment = Alignment.Center
+              ) {
+                DonutChart(
+                  totalAmount = analyticsState.periodExpense,
+                  segments = analyticsState.donutSegments,
+                  modifier = Modifier.fillMaxWidth()
+                )
+              }
+            }
+          }
+        }
+
+        1 -> {
+          // Slide 1: Spending Trend Bar Chart + Period Comparison
+          Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+          ) {
+            AppCard(
+              modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .testTag("spending_trend_card")
+            ) {
+              Column(modifier = Modifier.fillMaxSize()) {
+                Text(
+                  text = "Spending Trend",
+                  fontSize = 15.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = colors.textPrimary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                val expenses = filteredTransactions.filter { it.type == TransactionType.EXPENSE }
+                if (expenses.isEmpty() || analyticsState.weeklyBars.isEmpty()) {
+                  Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    EmptyState(
+                      icon = Icons.Default.TrendingDown,
+                      message = "No expenses in this period",
+                      helperText = "Expenses appear here as you log them"
+                    )
+                  }
+                } else {
+                  WeeklySpendBarChart(
+                    items = analyticsState.weeklyBars,
+                    activeColor = BachatDanger,
+                    baseColor = colors.dangerTint
+                  )
+                }
+              }
+            }
+
+            if (analyticsState.lastMonthExpense > 0 || analyticsState.comparisonPercentage > 0) {
+              SpendingComparisonCard(
+                thisMonthExpense = analyticsState.thisMonthExpense,
+                lastMonthExpense = analyticsState.lastMonthExpense,
+                comparisonPercentage = analyticsState.comparisonPercentage,
+                isLower = analyticsState.isLower,
+                periodLabel = analyticsState.periodLabel,
+                topCategory = analyticsState.topCategory,
+                dailyAverage = analyticsState.dailyAverage
+              )
+            }
+          }
+        }
+
+        2 -> {
+          // Slide 2: Category Budgets
+          if (analyticsState.categoryBudgets.isEmpty()) {
+            AppCard(modifier = Modifier.fillMaxSize()) {
+              Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(
+                  icon = Icons.Default.TrendingUp,
+                  message = "No category budgets yet",
+                  helperText = "Create a spending goal to track category limits"
+                )
+              }
+            }
           } else {
-            WeeklySpendBarChart(
-              items = trendBars,
-              activeColor = BachatDanger,
-              baseColor = BachatDangerTint
-            )
+            Box(modifier = Modifier.fillMaxSize()) {
+              CategoryBudgetProgressCard(
+                budgets = analyticsState.categoryBudgets,
+                onManageBudgets = onNavigateToGoals,
+                modifier = Modifier.fillMaxWidth()
+              )
+            }
           }
         }
-      }
-    }
-  }
-}
 
-private fun calculateTrendBarItems(transactions: List<Transaction>, filter: FilterState): List<SpendBarItem> {
-  val expenses = transactions.filter { it.type == TransactionType.EXPENSE }
-
-  return when (filter.timePeriod) {
-    TimePeriod.TODAY -> emptyList()
-
-    TimePeriod.WEEK -> {
-      val weekStart = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-      }
-      val dayLabels = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
-      (0..6).map { offset ->
-        val dayCal = Calendar.getInstance().apply {
-          timeInMillis = weekStart.timeInMillis
-          add(Calendar.DAY_OF_YEAR, offset)
-        }
-        val dStart = (dayCal.clone() as Calendar).apply {
-          set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val dEnd = (dayCal.clone() as Calendar).apply {
-          set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-        }
-        val sumAmt = expenses.filter { it.timestamp in dStart.timeInMillis..dEnd.timeInMillis }.sumOf { it.amount }
-        val dayNum = dayCal.get(Calendar.DAY_OF_MONTH)
-        val dow = dayCal.get(Calendar.DAY_OF_WEEK) - 1
-
-        SpendBarItem(
-          label = dayLabels.getOrElse(dow) { "D" },
-          subLabel = "$dayNum",
-          amount = sumAmt,
-          isHighlighted = dayCal.get(Calendar.DAY_OF_YEAR) == Calendar.getInstance().get(Calendar.DAY_OF_YEAR) &&
-                          dayCal.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)
-        )
-      }
-    }
-
-    TimePeriod.MONTH -> {
-      val monthCal = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_MONTH, 1)
-        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-      }
-      val maxDays = monthCal.getActualMaximum(Calendar.DAY_OF_MONTH)
-      val weeks = mutableListOf<SpendBarItem>()
-      var currentWeekStart = 1
-      var weekCount = 1
-      while (currentWeekStart <= maxDays) {
-        val nextWeekStart = (currentWeekStart + 7).coerceAtMost(maxDays + 1)
-        
-        var sumAmt = 0.0
-        var hasHighlight = false
-        for (dayNum in currentWeekStart until nextWeekStart) {
-          val dayCal = (monthCal.clone() as Calendar).apply { set(Calendar.DAY_OF_MONTH, dayNum) }
-          val dStart = (dayCal.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-          }
-          val dEnd = (dayCal.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-          }
-          sumAmt += expenses.filter { it.timestamp in dStart.timeInMillis..dEnd.timeInMillis }.sumOf { it.amount }
-          if (dayCal.get(Calendar.DAY_OF_YEAR) == Calendar.getInstance().get(Calendar.DAY_OF_YEAR) &&
-              dayCal.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)) {
-            hasHighlight = true
+        else -> {
+          // Slide 3: Month-over-Month Insights
+          val momInsight = analyticsState.monthOverMonthInsight
+          val hasMom = momInsight != null && (momInsight.thisMonthTotal > 0 || momInsight.lastMonthTotal > 0)
+          if (!hasMom || momInsight == null) {
+            AppCard(modifier = Modifier.fillMaxSize()) {
+              Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                EmptyState(
+                  icon = Icons.Default.TrendingUp,
+                  message = "No month comparison yet",
+                  helperText = "Log expenses across months to unlock insights"
+                )
+              }
+            }
+          } else {
+            Box(modifier = Modifier.fillMaxSize()) {
+              MonthOverMonthInsightsCard(
+                insight = momInsight,
+                modifier = Modifier.fillMaxWidth()
+              )
+            }
           }
         }
-        
-        val labelStart = currentWeekStart
-        val labelEnd = nextWeekStart - 1
-        val subLabelStr = if (labelStart == labelEnd) "$labelStart" else "$labelStart-$labelEnd"
-        
-        weeks.add(
-          SpendBarItem(
-            label = "W$weekCount",
-            subLabel = subLabelStr,
-            amount = sumAmt,
-            isHighlighted = hasHighlight
-          )
-        )
-        currentWeekStart = nextWeekStart
-        weekCount++
-      }
-      weeks
-    }
-
-    TimePeriod.ALL, TimePeriod.CUSTOM -> {
-      val startTime = if (filter.timePeriod == TimePeriod.CUSTOM) filter.customStartDate else {
-        expenses.minOfOrNull { it.timestamp } ?: Calendar.getInstance().timeInMillis
-      }
-      val endTime = if (filter.timePeriod == TimePeriod.CUSTOM) filter.customEndDate else {
-        System.currentTimeMillis()
-      }
-      val diffDays = (endTime - startTime) / (1000 * 60 * 60 * 24)
-
-      if (diffDays <= 60) {
-        val startCal = Calendar.getInstance().apply {
-          timeInMillis = startTime
-          set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val endCal = Calendar.getInstance().apply {
-          timeInMillis = endTime
-          set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-        }
-        val fmt = SimpleDateFormat("MMM dd", Locale.getDefault())
-        val items = mutableListOf<SpendBarItem>()
-        val curr = startCal.clone() as Calendar
-        while (curr.timeInMillis <= endCal.timeInMillis) {
-          val dStart = (curr.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-          }
-          val dEnd = (curr.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-          }
-          val sumAmt = expenses.filter { it.timestamp in dStart.timeInMillis..dEnd.timeInMillis }.sumOf { it.amount }
-          items.add(SpendBarItem(label = fmt.format(curr.time), subLabel = "", amount = sumAmt))
-          curr.add(Calendar.DAY_OF_YEAR, 1)
-        }
-        items
-      } else {
-        val startCal = Calendar.getInstance().apply {
-          timeInMillis = startTime
-          set(Calendar.DAY_OF_MONTH, 1)
-          set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }
-        val endCal = Calendar.getInstance().apply {
-          timeInMillis = endTime
-          set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-        }
-        val fmt = SimpleDateFormat("MMM yy", Locale.getDefault())
-        val items = mutableListOf<SpendBarItem>()
-        val curr = startCal.clone() as Calendar
-        while (curr.timeInMillis <= endCal.timeInMillis) {
-          val mStart = (curr.clone() as Calendar).apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-          }
-          val maxD = curr.getActualMaximum(Calendar.DAY_OF_MONTH)
-          val mEnd = (curr.clone() as Calendar).apply {
-            set(Calendar.DAY_OF_MONTH, maxD)
-            set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59); set(Calendar.SECOND, 59); set(Calendar.MILLISECOND, 999)
-          }
-          val sumAmt = expenses.filter { it.timestamp in mStart.timeInMillis..mEnd.timeInMillis }.sumOf { it.amount }
-          items.add(SpendBarItem(label = fmt.format(curr.time), subLabel = "", amount = sumAmt))
-          curr.add(Calendar.MONTH, 1)
-        }
-        items
       }
     }
   }
@@ -688,46 +704,94 @@ fun ActivityContent(
   onExportPdf: () -> Unit,
   onTransactionClick: (Transaction) -> Unit
 ) {
-  LazyColumn(
-    modifier = Modifier.fillMaxSize().testTag("activity_content"),
-    verticalArrangement = Arrangement.spacedBy(10.dp)
+  val colors = BachatTheme.colors
+  val hasActiveFilter = filterState.timePeriod != TimePeriod.MONTH ||
+    filterState.accountTag != AccountTag.ALL ||
+    filterState.transactionType != "ALL" ||
+    !filterState.category.equals("All", ignoreCase = true) ||
+    filterState.visibility != VisibilityFilter.STANDARD ||
+    filterState.sortField != SortField.DATE ||
+    filterState.sortDirection != SortDirection.DESC
+
+  Column(
+    modifier = Modifier
+      .fillMaxSize()
+      .testTag("activity_content"),
+    verticalArrangement = Arrangement.spacedBy(8.dp)
   ) {
-    // Header actions: Export PDF pill + Filter Active summary
-    item {
+    // Fixed Top Header Row
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically
+    ) {
       Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         Text(
           text = "${transactions.size} Transactions",
-          fontSize = 16.sp,
+          fontSize = 15.5.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
+        if (filterState.visibility == VisibilityFilter.SECRET) {
+          BadgePill(
+            text = "Secret",
+            backgroundColor = colors.indigoTint,
+            textColor = colors.indigoText,
+            icon = Icons.Default.Lock,
+            iconTint = colors.indigoText
+          )
+        }
+      }
 
-        // Export PDF Pill Button
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        if (hasActiveFilter) {
+          Box(
+            modifier = Modifier
+              .clip(RoundedCornerShape(999.dp))
+              .background(colors.surface)
+              .clickable { onResetFilter() }
+              .padding(horizontal = 10.dp, vertical = 7.dp)
+              .testTag("reset_filters_chip")
+          ) {
+            Text(
+              text = "Reset",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              color = colors.textPrimary
+            )
+          }
+        }
+
         Button(
           onClick = onExportPdf,
           shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = BachatSuccessTint,
-            contentColor = BachatSuccess
+            containerColor = colors.successTint,
+            contentColor = colors.successText
           ),
-          modifier = Modifier.height(38.dp).testTag("export_pdf_button")
+          border = BorderStroke(1.dp, colors.successText.copy(alpha = 0.28f)),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+          modifier = Modifier.testTag("export_pdf_button")
         ) {
           Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
               imageVector = Icons.Default.PictureAsPdf,
               contentDescription = null,
-              tint = BachatSuccess,
-              modifier = Modifier.size(16.dp)
+              tint = colors.successText,
+              modifier = Modifier.size(15.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
               text = "Export PDF",
-              fontSize = 12.5.sp,
-              fontWeight = FontWeight.Bold
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1
             )
           }
         }
@@ -735,7 +799,12 @@ fun ActivityContent(
     }
 
     if (transactions.isEmpty()) {
-      item {
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .weight(1f),
+        contentAlignment = Alignment.Center
+      ) {
         EmptyState(
           icon = Icons.Default.ReceiptLong,
           message = "No transactions found",
@@ -743,17 +812,21 @@ fun ActivityContent(
         )
       }
     } else {
-      items(transactions) { tx ->
-        TransactionRow(
-          transaction = tx,
-          onClick = { onTransactionClick(tx) }
-        )
-        HorizontalDivider(color = BachatDivider, thickness = 0.6.dp)
+      LazyColumn(
+        modifier = Modifier
+          .fillMaxWidth()
+          .weight(1f),
+        contentPadding = PaddingValues(bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+      ) {
+        items(transactions, key = { it.id }) { tx ->
+          TransactionRow(
+            transaction = tx,
+            onClick = { onTransactionClick(tx) }
+          )
+          HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
+        }
       }
-    }
-
-    item {
-      Spacer(modifier = Modifier.height(80.dp))
     }
   }
 }
@@ -768,6 +841,7 @@ fun FilterSortSheet(
   onApplyFilter: (FilterState) -> Unit,
   onRequestSecretUnlock: (() -> Unit) -> Unit
 ) {
+  val colors = BachatTheme.colors
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val context = LocalContext.current
 
@@ -779,24 +853,25 @@ fun FilterSortSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    containerColor = Color.White,
+    containerColor = colors.cardBackground,
     dragHandle = {
       Box(
         modifier = Modifier
           .padding(top = 10.dp, bottom = 4.dp)
           .size(width = 36.dp, height = 4.dp)
           .clip(RoundedCornerShape(999.dp))
-          .background(BachatTextSecondary.copy(alpha = 0.3f))
+          .background(colors.textSecondary.copy(alpha = 0.3f))
       )
     }
   ) {
+    // Non-scrollable compact filter modal
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
         .imePadding()
-        .padding(horizontal = 24.dp, vertical = 8.dp)
-        .testTag("filter_sort_sheet")
+        .padding(horizontal = 20.dp, vertical = 6.dp)
+        .testTag("filter_sort_sheet"),
+      verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -805,298 +880,261 @@ fun FilterSortSheet(
       ) {
         Text(
           text = "Filter & Sort",
-          fontSize = 20.sp,
+          fontSize = 19.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
 
         IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
           Icon(
             imageVector = Icons.Default.Close,
             contentDescription = "Close",
-            tint = BachatTextSecondary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp)
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 1. TIME PERIOD (3-up + 2-up grid of larger icon-over-label tiles)
-      Text(
-        text = "TIME PERIOD",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-      val timePeriods = TimePeriod.values()
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          timePeriods.take(3).forEach { period ->
-            TimePeriodTile(
-              period = period,
-              selected = localState.timePeriod == period,
-              onClick = { localState = localState.copy(timePeriod = period) },
-              modifier = Modifier.weight(1f)
-            )
-          }
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          timePeriods.drop(3).forEach { period ->
-            TimePeriodTile(
-              period = period,
-              selected = localState.timePeriod == period,
-              onClick = { localState = localState.copy(timePeriod = period) },
-              modifier = Modifier.weight(1f)
-            )
-          }
-          if (timePeriods.size > 3 && timePeriods.size - 3 < 3) {
-            val emptySlots = 3 - (timePeriods.size - 3)
-            repeat(emptySlots) {
-              Spacer(modifier = Modifier.weight(1f))
-            }
-          }
-        }
-      }
-
-      // Custom Date Pickers if TimePeriod.CUSTOM
-      if (localState.timePeriod == TimePeriod.CUSTOM) {
-        Spacer(modifier = Modifier.height(10.dp))
+      // 1. TIME PERIOD (horizontal compact tiles)
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "TIME PERIOD",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.5.sp,
+          color = colors.textSecondary
+        )
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp)
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          // Start Date
-          Box(
-            modifier = Modifier
-              .weight(1f)
-              .clip(RoundedCornerShape(14.dp))
-              .background(BachatSurface)
-              .clickable {
-                val cal = Calendar.getInstance().apply { timeInMillis = localState.customStartDate.coerceAtLeast(1L) }
-                DatePickerDialog(context, { _, y, m, d ->
-                  val chosen = Calendar.getInstance().apply { set(y, m, d, 0, 0, 0) }.timeInMillis
-                  localState = localState.copy(customStartDate = chosen)
-                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-              }
-              .padding(10.dp)
+          TimePeriod.values().forEach { period ->
+            TimePeriodTile(
+              period = period,
+              selected = localState.timePeriod == period,
+              onClick = { localState = localState.copy(timePeriod = period) },
+              modifier = Modifier.weight(1f)
+            )
+          }
+        }
+
+        if (localState.timePeriod == TimePeriod.CUSTOM) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
-            Column {
-              Text("From", fontSize = 11.sp, color = BachatTextSecondary)
-              Text(
-                text = if (localState.customStartDate > 0) dateFmt.format(Date(localState.customStartDate)) else "Select",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                color = BachatTextPrimary
-              )
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surface)
+                .clickable {
+                  val cal = Calendar.getInstance().apply { timeInMillis = localState.customStartDate.coerceAtLeast(1L) }
+                  DatePickerDialog(context, { _, y, m, d ->
+                    val chosen = Calendar.getInstance().apply { set(y, m, d, 0, 0, 0) }.timeInMillis
+                    localState = localState.copy(customStartDate = chosen)
+                  }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }
+                .padding(8.dp)
+            ) {
+              Column {
+                Text("From", fontSize = 10.sp, color = colors.textSecondary)
+                Text(
+                  text = if (localState.customStartDate > 0) dateFmt.format(Date(localState.customStartDate)) else "Select",
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = colors.textPrimary
+                )
+              }
+            }
+
+            Box(
+              modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surface)
+                .clickable {
+                  val cal = Calendar.getInstance().apply { timeInMillis = localState.customEndDate }
+                  DatePickerDialog(context, { _, y, m, d ->
+                    val chosen = Calendar.getInstance().apply { set(y, m, d, 23, 59, 59) }.timeInMillis
+                    localState = localState.copy(customEndDate = chosen)
+                  }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                }
+                .padding(8.dp)
+            ) {
+              Column {
+                Text("To", fontSize = 10.sp, color = colors.textSecondary)
+                Text(
+                  text = dateFmt.format(Date(localState.customEndDate)),
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = colors.textPrimary
+                )
+              }
             }
           }
+        }
+      }
 
-          // End Date
+      // 2. SORT BY + DIRECTION
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "SORT BY",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.5.sp,
+          color = colors.textSecondary
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          BachatFilterChip(
+            label = "Date",
+            selected = localState.sortField == SortField.DATE,
+            onClick = { localState = localState.copy(sortField = SortField.DATE) }
+          )
+          BachatFilterChip(
+            label = "Amount",
+            selected = localState.sortField == SortField.AMOUNT,
+            onClick = { localState = localState.copy(sortField = SortField.AMOUNT) }
+          )
+          Spacer(modifier = Modifier.weight(1f))
           Box(
             modifier = Modifier
-              .weight(1f)
-              .clip(RoundedCornerShape(14.dp))
-              .background(BachatSurface)
+              .clip(RoundedCornerShape(999.dp))
+              .background(colors.surface)
+              .border(0.8.dp, colors.divider, RoundedCornerShape(999.dp))
               .clickable {
-                val cal = Calendar.getInstance().apply { timeInMillis = localState.customEndDate }
-                DatePickerDialog(context, { _, y, m, d ->
-                  val chosen = Calendar.getInstance().apply { set(y, m, d, 23, 59, 59) }.timeInMillis
-                  localState = localState.copy(customEndDate = chosen)
-                }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                localState = localState.copy(
+                  sortDirection = if (localState.sortDirection == SortDirection.DESC) SortDirection.ASC else SortDirection.DESC
+                )
               }
-              .padding(10.dp)
+              .padding(horizontal = 10.dp, vertical = 7.dp)
           ) {
-            Column {
-              Text("To", fontSize = 11.sp, color = BachatTextSecondary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              Icon(
+                imageVector = if (localState.sortDirection == SortDirection.DESC) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                contentDescription = null,
+                tint = colors.textPrimary,
+                modifier = Modifier.size(14.dp)
+              )
+              Spacer(modifier = Modifier.width(4.dp))
               Text(
-                text = dateFmt.format(Date(localState.customEndDate)),
-                fontSize = 13.sp,
+                text = if (localState.sortDirection == SortDirection.DESC) "High -> Low" else "Low -> High",
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = BachatTextPrimary
+                color = colors.textPrimary
               )
             }
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 2. SORT BY
-      Text(
-        text = "SORT BY",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(8.dp))
+      // 3. VISIBILITY + TYPE side by side
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        BachatFilterChip(
-          label = "Date",
-          selected = localState.sortField == SortField.DATE,
-          onClick = { localState = localState.copy(sortField = SortField.DATE) }
-        )
-        BachatFilterChip(
-          label = "Amount",
-          selected = localState.sortField == SortField.AMOUNT,
-          onClick = { localState = localState.copy(sortField = SortField.AMOUNT) }
-        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "VISIBILITY",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+            color = colors.textSecondary
+          )
+          Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            BachatFilterChip(
+              label = "Standard",
+              selected = localState.visibility == VisibilityFilter.STANDARD,
+              onClick = { localState = localState.copy(visibility = VisibilityFilter.STANDARD) }
+            )
+            BachatFilterChip(
+              label = "Secret",
+              selected = localState.visibility == VisibilityFilter.SECRET,
+              icon = if (isSecretLocked) Icons.Default.Lock else null,
+              onClick = {
+                if (isSecretLocked) {
+                  val pendingFilter = localState.copy(visibility = VisibilityFilter.SECRET)
+                  onDismiss()
+                  onRequestSecretUnlock {
+                    onApplyFilter(pendingFilter)
+                  }
+                } else {
+                  localState = localState.copy(visibility = VisibilityFilter.SECRET)
+                }
+              }
+            )
+          }
+        }
+      }
 
-        Spacer(modifier = Modifier.width(8.dp))
-
-        // Direction Toggle
-        Box(
+      // 4. TYPE + ACCOUNT (horizontal row)
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "TYPE & ACCOUNT",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.5.sp,
+          color = colors.textSecondary
+        )
+        Row(
           modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(BachatSurface)
-            .clickable {
-              localState = localState.copy(
-                sortDirection = if (localState.sortDirection == SortDirection.DESC) SortDirection.ASC else SortDirection.DESC
-              )
-            }
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-              imageVector = if (localState.sortDirection == SortDirection.DESC) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
-              contentDescription = null,
-              tint = BachatTextPrimary,
-              modifier = Modifier.size(16.dp)
+          listOf("ALL", "EXPENSE", "INCOME").forEach { type ->
+            BachatFilterChip(
+              label = type.lowercase().replaceFirstChar { it.uppercase() },
+              selected = localState.transactionType == type,
+              onClick = { localState = localState.copy(transactionType = type) }
             )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-              text = if (localState.sortDirection == SortDirection.DESC) "High -> Low" else "Low -> High",
-              fontSize = 12.5.sp,
-              fontWeight = FontWeight.Bold,
-              color = BachatTextPrimary
+          }
+          Spacer(modifier = Modifier.width(6.dp))
+          AccountTag.values().forEach { tag ->
+            BachatFilterChip(
+              label = tag.displayName,
+              selected = localState.accountTag == tag,
+              onClick = { localState = localState.copy(accountTag = tag) }
             )
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 3. VISIBILITY
-      Text(
-        text = "VISIBILITY",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        BachatFilterChip(
-          label = "Standard",
-          selected = localState.visibility == VisibilityFilter.STANDARD,
-          onClick = { localState = localState.copy(visibility = VisibilityFilter.STANDARD) }
+      // 5. CATEGORY
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "CATEGORY",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.5.sp,
+          color = colors.textSecondary
         )
-
-        BachatFilterChip(
-          label = "Secret",
-          selected = localState.visibility == VisibilityFilter.SECRET,
-          icon = if (isSecretLocked) Icons.Default.Lock else null,
-          onClick = {
-            if (isSecretLocked) {
-              onRequestSecretUnlock {
-                localState = localState.copy(visibility = VisibilityFilter.SECRET)
-              }
-            } else {
-              localState = localState.copy(visibility = VisibilityFilter.SECRET)
-            }
+        val allAvailableCategoryNames = buildList {
+          add("All")
+          val names = (if (categories.isNotEmpty()) categories else DEFAULT_CATEGORIES).map { it.name }.distinct()
+          addAll(names)
+        }
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          allAvailableCategoryNames.forEach { catName ->
+            BachatFilterChip(
+              label = catName,
+              selected = localState.category.equals(catName, ignoreCase = true),
+              onClick = { localState = localState.copy(category = catName) }
+            )
           }
-        )
-      }
-
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 4. ACCOUNT TAG
-      Text(
-        text = "ACCOUNT",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        AccountTag.values().forEach { tag ->
-          BachatFilterChip(
-            label = tag.displayName,
-            selected = localState.accountTag == tag,
-            onClick = { localState = localState.copy(accountTag = tag) }
-          )
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 5. TYPE
-      Text(
-        text = "TYPE",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        listOf("ALL", "EXPENSE", "INCOME").forEach { type ->
-          BachatFilterChip(
-            label = type.lowercase().replaceFirstChar { it.uppercase() },
-            selected = localState.transactionType == type,
-            onClick = { localState = localState.copy(transactionType = type) }
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.height(16.dp))
-
-      // 6. CATEGORY
-      Text(
-        text = "CATEGORY",
-        fontSize = 11.5.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(8.dp))
-      val allAvailableCategoryNames = buildList {
-        add("All")
-        val names = (if (categories.isNotEmpty()) categories else DEFAULT_CATEGORIES).map { it.name }.distinct()
-        addAll(names)
-      }
-      Row(
-        modifier = Modifier
-          .fillMaxWidth()
-          .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-      ) {
-        allAvailableCategoryNames.forEach { catName ->
-          BachatFilterChip(
-            label = catName,
-            selected = localState.category.equals(catName, ignoreCase = true),
-            onClick = { localState = localState.copy(category = catName) }
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.height(24.dp))
+      Spacer(modifier = Modifier.height(4.dp))
 
       // Action buttons: Reset & Apply
       Row(
@@ -1104,33 +1142,33 @@ fun FilterSortSheet(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
         Button(
-          onClick = {
-            localState = FilterState()
-          },
+          onClick = { localState = FilterState() },
           shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = BachatSurface,
-            contentColor = BachatTextSecondary
+            containerColor = colors.surface,
+            contentColor = colors.textPrimary
           ),
-          modifier = Modifier.weight(0.35f).height(48.dp)
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.weight(0.35f).height(46.dp)
         ) {
-          Text("Reset", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+          Text("Reset", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
 
         Button(
           onClick = { onApplyFilter(localState) },
           shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = BachatInk,
-            contentColor = BachatOnColor
+            containerColor = colors.ink,
+            contentColor = colors.onInk
           ),
-          modifier = Modifier.weight(0.65f).height(48.dp).testTag("apply_filter_button")
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+          modifier = Modifier.weight(0.65f).height(46.dp).testTag("apply_filter_button")
         ) {
-          Text("Apply Filters", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+          Text("Apply Filters", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
       }
 
-      Spacer(modifier = Modifier.height(30.dp))
+      Spacer(modifier = Modifier.height(14.dp))
     }
   }
 }
@@ -1142,15 +1180,17 @@ fun TimePeriodTile(
   onClick: () -> Unit,
   modifier: Modifier = Modifier
 ) {
-  val bgColor = if (selected) BachatInk else BachatSurface
-  val contentColor = if (selected) Color.White else BachatTextPrimary
+  val colors = BachatTheme.colors
+  val bgColor = if (selected) colors.ink else colors.surface
+  val contentColor = if (selected) colors.onInk else colors.textPrimary
 
   Box(
     modifier = modifier
-      .clip(RoundedCornerShape(16.dp))
+      .clip(RoundedCornerShape(14.dp))
       .background(bgColor)
+      .border(0.8.dp, if (selected) colors.ink else colors.divider, RoundedCornerShape(14.dp))
       .clickable(onClick = onClick)
-      .padding(vertical = 12.dp, horizontal = 8.dp),
+      .padding(vertical = 8.dp, horizontal = 4.dp),
     contentAlignment = Alignment.Center
   ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1164,14 +1204,15 @@ fun TimePeriodTile(
         },
         contentDescription = period.displayName,
         tint = contentColor,
-        modifier = Modifier.size(20.dp)
+        modifier = Modifier.size(16.dp)
       )
-      Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(4.dp))
       Text(
         text = period.displayName,
-        fontSize = 12.sp,
+        fontSize = 10.5.sp,
         fontWeight = FontWeight.Bold,
-        color = contentColor
+        color = contentColor,
+        maxLines = 1
       )
     }
   }

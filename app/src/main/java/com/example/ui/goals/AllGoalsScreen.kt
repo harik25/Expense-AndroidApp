@@ -3,6 +3,9 @@ package com.example.ui.goals
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,13 +41,15 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.Goal
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionType
+import com.example.data.model.formatRupee
+import com.example.data.model.goalPeriodStartMillis
+import com.example.ui.components.AppCard
 import com.example.ui.components.EmptyState
 import com.example.ui.components.GoalCard
 import com.example.ui.components.RowActionPopup
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
-import com.example.ui.theme.BachatTextPrimary
-import java.util.Calendar
+import com.example.ui.theme.BachatDanger
+import com.example.ui.theme.BachatSuccess
+import com.example.ui.theme.BachatTheme
 
 @Composable
 fun AllGoalsScreen(
@@ -58,22 +62,32 @@ fun AllGoalsScreen(
   modifier: Modifier = Modifier
 ) {
   var selectedGoalForAction by remember { mutableStateOf<Goal?>(null) }
+  val colors = BachatTheme.colors
 
-  val startOfMonth = Calendar.getInstance().apply {
-    set(Calendar.DAY_OF_MONTH, 1)
-    set(Calendar.HOUR_OF_DAY, 0)
-    set(Calendar.MINUTE, 0)
-    set(Calendar.SECOND, 0)
-    set(Calendar.MILLISECOND, 0)
-  }.timeInMillis
+  val goalSpendPairs = remember(goals, transactions) {
+    goals.map { goal ->
+      val periodStart = goalPeriodStartMillis(goal.cadence)
+      val spent = transactions.filter {
+        !it.isSecret &&
+          it.type == TransactionType.EXPENSE &&
+          it.category.equals(goal.category, ignoreCase = true) &&
+          it.timestamp >= periodStart
+      }.sumOf { it.amount }
+      goal to spent
+    }
+  }
+
+  val totalTarget = goalSpendPairs.sumOf { it.first.targetAmount }
+  val totalSpent = goalSpendPairs.sumOf { it.second }
+  val onTrackCount = goalSpendPairs.count { it.second <= it.first.targetAmount }
 
   Scaffold(
     topBar = {
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .background(Color.White)
-          .padding(horizontal = 12.dp, vertical = 8.dp)
+          .background(colors.background)
+          .padding(horizontal = 12.dp, vertical = 6.dp)
       ) {
         IconButton(
           onClick = onBackClick,
@@ -84,51 +98,20 @@ fun AllGoalsScreen(
           Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = "Back",
-            tint = BachatTextPrimary
+            tint = colors.textPrimary
           )
         }
 
         Text(
           text = "All Goals",
-          fontSize = 22.sp,
+          fontSize = 21.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary,
+          color = colors.textPrimary,
           modifier = Modifier.align(Alignment.Center)
         )
       }
     },
-    floatingActionButton = {
-      Button(
-        onClick = onOpenNewGoal,
-        shape = RoundedCornerShape(999.dp),
-        colors = ButtonDefaults.buttonColors(
-          containerColor = BachatInk,
-          contentColor = BachatOnColor
-        ),
-        modifier = Modifier
-          .height(52.dp)
-          .padding(horizontal = 24.dp)
-          .testTag("new_goal_fab")
-      ) {
-        androidx.compose.foundation.layout.Row(
-          verticalAlignment = Alignment.CenterVertically
-        ) {
-          Icon(
-            imageVector = Icons.Default.Add,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp)
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = "New Goal",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-          )
-        }
-      }
-    },
-    floatingActionButtonPosition = androidx.compose.material3.FabPosition.Center,
-    containerColor = Color.White,
+    containerColor = colors.background,
     modifier = modifier.testTag("all_goals_screen")
   ) { padding ->
     Box(
@@ -137,44 +120,106 @@ fun AllGoalsScreen(
         .padding(padding),
       contentAlignment = Alignment.TopCenter
     ) {
-      LazyColumn(
+      // Non-scrollable screen frame with fixed header summary, bounded list, and bottom action bar
+      Column(
         modifier = Modifier
           .fillMaxSize()
           .widthIn(max = 680.dp)
           .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
       ) {
-        item {
-          Spacer(modifier = Modifier.height(4.dp))
+        if (goals.isNotEmpty()) {
+          AppCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Column {
+                Text(text = "BUDGETED", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                Text(text = formatRupee(totalTarget), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+              }
+              Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(text = "SPENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                Text(
+                  text = formatRupee(totalSpent),
+                  fontSize = 16.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (totalSpent > totalTarget) colors.dangerText else colors.textPrimary
+                )
+              }
+              Column(horizontalAlignment = Alignment.End) {
+                Text(text = "ON TRACK", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                Text(
+                  text = "$onTrackCount / ${goals.size}",
+                  fontSize = 16.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (onTrackCount == goals.size) colors.successText else colors.dangerText
+                )
+              }
+            }
+          }
         }
 
         if (goals.isEmpty()) {
-          item {
+          Box(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f),
+            contentAlignment = Alignment.Center
+          ) {
             EmptyState(
               icon = Icons.Default.TrackChanges,
               message = "No goals yet",
-              helperText = "Tap + New Goal below to set your first monthly spending limit"
+              helperText = "Tap New Goal below to set your first spending limit"
             )
           }
         } else {
-          items(goals) { goal ->
-            val spent = transactions.filter {
-              !it.isSecret &&
-              it.type == TransactionType.EXPENSE &&
-              it.category.equals(goal.category, ignoreCase = true) &&
-              it.timestamp >= startOfMonth
-            }.sumOf { it.amount }
-
-            GoalCard(
-              goal = goal,
-              spentAmount = spent,
-              onClick = { selectedGoalForAction = goal }
-            )
+          LazyColumn(
+            modifier = Modifier
+              .fillMaxWidth()
+              .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 8.dp)
+          ) {
+            items(goalSpendPairs, key = { it.first.id }) { (goal, spent) ->
+              GoalCard(
+                goal = goal,
+                spentAmount = spent,
+                onClick = { selectedGoalForAction = goal }
+              )
+            }
           }
         }
 
-        item {
-          Spacer(modifier = Modifier.height(100.dp))
+        Button(
+          onClick = onOpenNewGoal,
+          shape = RoundedCornerShape(999.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = colors.ink,
+            contentColor = colors.onInk
+          ),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp)
+            .height(50.dp)
+            .testTag("new_goal_fab")
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+              imageVector = Icons.Default.Add,
+              contentDescription = null,
+              modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "New Goal",
+              fontSize = 15.5.sp,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1
+            )
+          }
         }
       }
     }

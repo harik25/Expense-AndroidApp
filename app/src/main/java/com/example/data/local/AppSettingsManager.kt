@@ -21,6 +21,8 @@ data class AppSettings(
   val goalAlertsEnabled: Boolean = true,
   val showGoalsOnDashboard: Boolean = true,
   val showBillsOnDashboard: Boolean = true,
+  val showHabitsOnDashboard: Boolean = true,
+  val habitRemindersEnabled: Boolean = true,
   val lastSortField: SortField = SortField.DATE,
   val lastSortDirection: SortDirection = SortDirection.DESC
 )
@@ -34,6 +36,8 @@ class AppSettingsManager(private val context: Context) {
     val GOAL_ALERTS = booleanPreferencesKey("goal_alerts")
     val SHOW_GOALS_ON_DASHBOARD = booleanPreferencesKey("show_goals_on_dashboard")
     val SHOW_BILLS_ON_DASHBOARD = booleanPreferencesKey("show_bills_on_dashboard")
+    val SHOW_HABITS_ON_DASHBOARD = booleanPreferencesKey("show_habits_on_dashboard")
+    val HABIT_REMINDERS_ENABLED = booleanPreferencesKey("habit_reminders_enabled")
     val SORT_FIELD = stringPreferencesKey("sort_field")
     val SORT_DIRECTION = stringPreferencesKey("sort_direction")
   }
@@ -55,6 +59,8 @@ class AppSettingsManager(private val context: Context) {
       goalAlertsEnabled = prefs[Keys.GOAL_ALERTS] ?: true,
       showGoalsOnDashboard = prefs[Keys.SHOW_GOALS_ON_DASHBOARD] ?: true,
       showBillsOnDashboard = prefs[Keys.SHOW_BILLS_ON_DASHBOARD] ?: true,
+      showHabitsOnDashboard = prefs[Keys.SHOW_HABITS_ON_DASHBOARD] ?: true,
+      habitRemindersEnabled = prefs[Keys.HABIT_REMINDERS_ENABLED] ?: true,
       lastSortField = sortField,
       lastSortDirection = sortDir
     )
@@ -99,6 +105,18 @@ class AppSettingsManager(private val context: Context) {
   suspend fun setShowBillsOnDashboard(enabled: Boolean) {
     context.dataStore.edit { prefs ->
       prefs[Keys.SHOW_BILLS_ON_DASHBOARD] = enabled
+    }
+  }
+
+  suspend fun setShowHabitsOnDashboard(enabled: Boolean) {
+    context.dataStore.edit { prefs ->
+      prefs[Keys.SHOW_HABITS_ON_DASHBOARD] = enabled
+    }
+  }
+
+  suspend fun setHabitRemindersEnabled(enabled: Boolean) {
+    context.dataStore.edit { prefs ->
+      prefs[Keys.HABIT_REMINDERS_ENABLED] = enabled
     }
   }
 

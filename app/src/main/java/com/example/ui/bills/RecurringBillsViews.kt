@@ -1,16 +1,19 @@
 package com.example.ui.bills
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,26 +27,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EventRepeat
-import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -69,21 +66,19 @@ import com.example.ui.components.BachatFilterChip
 import com.example.ui.components.EmptyState
 import com.example.ui.components.RecurringBillRowItem
 import com.example.ui.components.RowActionPopup
-import com.example.ui.components.getCategoryIcon
 import com.example.ui.theme.BachatAccentIndigo
-import com.example.ui.theme.BachatAccentIndigoTint
 import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDangerTint
-import com.example.ui.theme.BachatDivider
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
 import com.example.ui.theme.BachatSuccess
-import com.example.ui.theme.BachatSuccessTint
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
+import com.example.ui.theme.BachatTheme
 import java.util.Calendar
 import java.util.Locale
+
+private enum class BillFilter(val label: String) {
+  ALL("All"),
+  DUE("Due"),
+  PAID("Paid"),
+  PAUSED("Paused")
+}
 
 @Composable
 fun RecurringBillsScreen(
@@ -94,9 +89,10 @@ fun RecurringBillsScreen(
   onPayBill: (RecurringBill) -> Unit,
   onEditBill: (RecurringBill) -> Unit,
   onDeleteBill: (RecurringBill) -> Unit,
+  onTogglePauseBill: (RecurringBill) -> Unit = {},
   modifier: Modifier = Modifier
 ) {
-  val now = Calendar.getInstance()
+  val now = remember { Calendar.getInstance() }
   val currentMonthKey = String.format(
     Locale.US,
     "%d-%02d",
@@ -105,17 +101,29 @@ fun RecurringBillsScreen(
   )
 
   var selectedBillForAction by remember { mutableStateOf<RecurringBill?>(null) }
+  var selectedFilter by remember { mutableStateOf(BillFilter.ALL) }
+  val colors = BachatTheme.colors
 
-  val totalMonthlyCommitment = bills.filter { !it.isPaused }.sumOf { it.amount }
-  val totalPaidThisMonth = bills.filter { !it.isPaused && it.isPaidForCurrentMonth(currentMonthKey) }.sumOf { it.amount }
-  val totalPendingThisMonth = (totalMonthlyCommitment - totalPaidThisMonth).coerceAtLeast(0.0)
+  val activeBills = bills.filter { !it.isPaused }
+  val totalMonthlyCommitment = activeBills.sumOf { it.amount }
+  val totalPaidThisPeriod = activeBills.filter { it.isPaidForCurrentPeriod(now) }.sumOf { it.amount }
+  val totalPendingThisPeriod = (totalMonthlyCommitment - totalPaidThisPeriod).coerceAtLeast(0.0)
+
+  val filteredBills = remember(bills, selectedFilter) {
+    when (selectedFilter) {
+      BillFilter.ALL -> bills
+      BillFilter.DUE -> bills.filter { !it.isPaused && !it.isPaidForCurrentPeriod(now) }
+      BillFilter.PAID -> bills.filter { !it.isPaused && it.isPaidForCurrentPeriod(now) }
+      BillFilter.PAUSED -> bills.filter { it.isPaused }
+    }
+  }
 
   Scaffold(
     topBar = {
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .background(Color.White)
+          .background(colors.background)
           .padding(horizontal = 12.dp, vertical = 8.dp)
       ) {
         IconButton(
@@ -125,7 +133,7 @@ fun RecurringBillsScreen(
           Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = "Back",
-            tint = BachatTextPrimary
+            tint = colors.textPrimary
           )
         }
 
@@ -133,7 +141,7 @@ fun RecurringBillsScreen(
           text = "Recurring Bills",
           fontSize = 20.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary,
+          color = colors.textPrimary,
           modifier = Modifier.align(Alignment.Center)
         )
 
@@ -142,38 +150,20 @@ fun RecurringBillsScreen(
           modifier = Modifier
             .size(38.dp)
             .clip(CircleShape)
-            .background(BachatInk)
+            .background(colors.ink)
             .align(Alignment.CenterEnd)
             .testTag("add_bill_top_button")
         ) {
           Icon(
             imageVector = Icons.Default.Add,
             contentDescription = "Add Bill",
-            tint = BachatOnColor,
+            tint = colors.onInk,
             modifier = Modifier.size(20.dp)
           )
         }
       }
     },
-    floatingActionButton = {
-      Button(
-        onClick = onOpenNewBill,
-        shape = RoundedCornerShape(24.dp),
-        colors = ButtonDefaults.buttonColors(
-          containerColor = BachatInk,
-          contentColor = Color.White
-        ),
-        modifier = Modifier
-          .height(48.dp)
-          .padding(horizontal = 4.dp)
-          .testTag("fab_add_bill")
-      ) {
-        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(text = "Add Recurring Bill", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-      }
-    },
-    containerColor = Color.White,
+    containerColor = colors.background,
     modifier = modifier.testTag("recurring_bills_screen")
   ) { padding ->
     Box(
@@ -182,113 +172,165 @@ fun RecurringBillsScreen(
         .padding(padding),
       contentAlignment = Alignment.TopCenter
     ) {
-      LazyColumn(
+      Column(
         modifier = Modifier
           .fillMaxSize()
           .widthIn(max = 680.dp)
-          .padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+          .padding(horizontal = 20.dp)
       ) {
-        item {
-          Spacer(modifier = Modifier.height(4.dp))
-          // Summary Card
-          AppCard(modifier = Modifier.fillMaxWidth().testTag("bills_summary_card")) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-              ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                  Box(
-                    modifier = Modifier
-                      .size(28.dp)
-                      .clip(CircleShape)
-                      .background(BachatAccentIndigoTint),
-                    contentAlignment = Alignment.Center
-                  ) {
-                    Icon(
-                      imageVector = Icons.Default.EventRepeat,
-                      contentDescription = null,
-                      tint = BachatAccentIndigo,
-                      modifier = Modifier.size(16.dp)
-                    )
-                  }
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Text(
-                    text = "Monthly Subscriptions & Bills",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = BachatTextPrimary
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Fixed Summary Card
+        AppCard(modifier = Modifier.fillMaxWidth().testTag("bills_summary_card")) {
+          Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                  modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(colors.indigoTint),
+                  contentAlignment = Alignment.Center
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.EventRepeat,
+                    contentDescription = null,
+                    tint = colors.indigoText,
+                    modifier = Modifier.size(16.dp)
                   )
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                  text = "${bills.count { it.isPaidForCurrentMonth(currentMonthKey) }}/${bills.size} Paid",
-                  fontSize = 12.sp,
-                  fontWeight = FontWeight.SemiBold,
-                  color = BachatTextSecondary
+                  text = "Subscriptions & Bills",
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = colors.textPrimary
                 )
               }
+              Text(
+                text = "${activeBills.count { it.isPaidForCurrentPeriod(now) }}/${activeBills.size} Paid",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textSecondary
+              )
+            }
 
-              Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-              ) {
-                Column(modifier = Modifier.weight(1f)) {
-                  Text(text = "TOTAL COMMITTED", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BachatTextSecondary)
-                  Spacer(modifier = Modifier.height(2.dp))
-                  Text(text = formatRupee(totalMonthlyCommitment), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = BachatTextPrimary)
-                }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(text = "COMMITTED", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(text = formatRupee(totalMonthlyCommitment), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
+              }
 
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                  Text(text = "PAID THIS MONTH", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BachatTextSecondary)
-                  Spacer(modifier = Modifier.height(2.dp))
-                  Text(text = formatRupee(totalPaidThisMonth), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = BachatSuccess)
-                }
+              Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(text = "PAID", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(text = formatRupee(totalPaidThisPeriod), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colors.successText)
+              }
 
-                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                  Text(text = "PENDING", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BachatTextSecondary)
-                  Spacer(modifier = Modifier.height(2.dp))
-                  Text(text = formatRupee(totalPendingThisMonth), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = if (totalPendingThisMonth > 0) BachatDanger else BachatTextSecondary)
-                }
+              Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text(text = "PENDING", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                  text = formatRupee(totalPendingThisPeriod),
+                  fontSize = 16.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (totalPendingThisPeriod > 0) colors.dangerText else colors.textSecondary
+                )
               }
             }
           }
         }
 
-        if (bills.isEmpty()) {
-          item {
-            EmptyState(
-              icon = Icons.Default.ReceiptLong,
-              message = "No recurring bills tracked yet",
-              helperText = "Add rent, WiFi, subscriptions or gym fees to never miss a due date"
-            )
-          }
-        } else {
-          item {
-            Text(
-              text = "Active Bills (${bills.size})",
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Bold,
-              color = BachatTextPrimary
-            )
-          }
+        Spacer(modifier = Modifier.height(10.dp))
 
-          items(bills) { bill ->
-            RecurringBillRowItem(
-              bill = bill,
-              currentMonthKey = currentMonthKey,
-              onPayClick = { onPayBill(bill) },
-              onEditClick = { selectedBillForAction = bill }
+        // Instant Filter Pills
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically
+        ) {
+          BillFilter.values().forEach { filter ->
+            val count = when (filter) {
+              BillFilter.ALL -> bills.size
+              BillFilter.DUE -> bills.count { !it.isPaused && !it.isPaidForCurrentPeriod(now) }
+              BillFilter.PAID -> bills.count { !it.isPaused && it.isPaidForCurrentPeriod(now) }
+              BillFilter.PAUSED -> bills.count { it.isPaused }
+            }
+            BachatFilterChip(
+              label = "${filter.label} ($count)",
+              selected = selectedFilter == filter,
+              onClick = { selectedFilter = filter }
             )
           }
         }
 
-        item {
-          Spacer(modifier = Modifier.height(80.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Bounded List Space (non-overlapping with summary & bottom action button)
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .weight(1f)
+        ) {
+          if (filteredBills.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+              EmptyState(
+                icon = Icons.Default.ReceiptLong,
+                message = if (bills.isEmpty()) "No recurring bills tracked yet" else "No ${selectedFilter.label.lowercase()} bills",
+                helperText = if (bills.isEmpty()) "Add rent, WiFi, or subscriptions below" else "Try switching the filter pill above"
+              )
+            }
+          } else {
+            LazyColumn(
+              modifier = Modifier.fillMaxSize(),
+              verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              items(filteredBills, key = { it.id }) { bill ->
+                RecurringBillRowItem(
+                  bill = bill,
+                  currentMonthKey = currentMonthKey,
+                  onPayClick = { onPayBill(bill) },
+                  onEditClick = { selectedBillForAction = bill }
+                )
+              }
+            }
+          }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Fixed Non-Overlapping Primary Action Button
+        Button(
+          onClick = onOpenNewBill,
+          shape = RoundedCornerShape(999.dp),
+          colors = ButtonDefaults.buttonColors(
+            containerColor = colors.ink,
+            contentColor = colors.onInk
+          ),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .testTag("fab_add_bill")
+        ) {
+          Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(text = "Add Recurring Bill", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
       }
     }
   }
@@ -297,7 +339,9 @@ fun RecurringBillsScreen(
     RowActionPopup(
       onDismiss = { selectedBillForAction = null },
       onEdit = { onEditBill(bill) },
-      onDelete = { onDeleteBill(bill) }
+      onDelete = { onDeleteBill(bill) },
+      secondaryActionLabel = if (bill.isPaused) "Resume Bill" else "Pause Bill",
+      onSecondaryAction = { onTogglePauseBill(bill) }
     )
   }
 }
@@ -320,6 +364,7 @@ fun NewRecurringBillSheet(
   ) -> Unit
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val colors = BachatTheme.colors
 
   val effectiveCategories = if (categories.isNotEmpty()) categories else DEFAULT_CATEGORIES
   val availableCategories = effectiveCategories.filter { it.type == TransactionType.EXPENSE }.map { it.name }.ifEmpty { effectiveCategories.map { it.name } }
@@ -338,13 +383,14 @@ fun NewRecurringBillSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = Color.White,
-    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    containerColor = colors.cardBackground,
+    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .padding(horizontal = 24.dp, vertical = 12.dp)
+        .imePadding()
+        .padding(horizontal = 20.dp, vertical = 6.dp)
         .testTag("new_recurring_bill_sheet")
     ) {
       Row(
@@ -356,75 +402,89 @@ fun NewRecurringBillSheet(
           text = if (editingBill != null) "Edit Recurring Bill" else "Add Recurring Bill",
           fontSize = 18.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
-        IconButton(onClick = onDismiss) {
-          Icon(Icons.Default.Close, contentDescription = "Close", tint = BachatTextSecondary)
+        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+          Icon(Icons.Default.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(20.dp))
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       // Bill Title
       OutlinedTextField(
         value = title,
         onValueChange = { title = it },
-        label = { Text("Bill / Subscription Name (e.g. Netflix, Rent, WiFi)") },
+        label = { Text("Bill Name (e.g. Netflix, Rent, WiFi)", fontSize = 12.5.sp) },
         singleLine = true,
+        shape = RoundedCornerShape(14.dp),
         colors = OutlinedTextFieldDefaults.colors(
-          focusedBorderColor = BachatInk,
-          unfocusedBorderColor = BachatDivider
+          focusedContainerColor = colors.surface,
+          unfocusedContainerColor = colors.surface,
+          focusedBorderColor = colors.ink,
+          unfocusedBorderColor = colors.divider,
+          focusedTextColor = colors.textPrimary,
+          unfocusedTextColor = colors.textPrimary,
+          focusedLabelColor = colors.ink,
+          unfocusedLabelColor = colors.textSecondary,
+          cursorColor = colors.ink
         ),
         modifier = Modifier.fillMaxWidth().testTag("bill_title_input")
       )
 
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // Recurrence Frequency / Cadence (Once, Weekly, Monthly, Yearly)
-      Text(
-        text = "Recurrence Frequency",
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
+      // Recurrence Frequency / Cadence
       val cadenceOptions = listOf("Once", "Weekly", "Monthly", "Yearly")
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         cadenceOptions.forEach { opt ->
           BachatFilterChip(
             label = opt,
             selected = cadence.equals(opt, ignoreCase = true),
-            onClick = { cadence = opt }
+            onClick = {
+              cadence = opt
+              if (opt.equals("Weekly", ignoreCase = true)) {
+                val cur = dueDay.toIntOrNull() ?: 1
+                if (cur > 7 || cur < 1) dueDay = "1"
+              }
+            }
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       // Amount & Due Day Row
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
           value = amountText,
-          onValueChange = { if (it.all { ch -> ch.isDigit() || ch == '.' }) amountText = it },
-          label = { Text("Amount (₹)") },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          onValueChange = { input ->
+            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) amountText = input
+          },
+          label = { Text("Amount (₹)", fontSize = 12.5.sp) },
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
           singleLine = true,
+          shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BachatInk,
-            unfocusedBorderColor = BachatDivider
+            focusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surface,
+            focusedBorderColor = colors.ink,
+            unfocusedBorderColor = colors.divider,
+            focusedTextColor = colors.textPrimary,
+            unfocusedTextColor = colors.textPrimary,
+            focusedLabelColor = colors.ink,
+            unfocusedLabelColor = colors.textSecondary,
+            cursorColor = colors.ink
           ),
-          modifier = Modifier.weight(1.2f).testTag("bill_amount_input")
+          modifier = Modifier.weight(1.15f).testTag("bill_amount_input")
         )
 
-        val dueDayLabel = when (cadence) {
-          "Weekly" -> "Day (1-7)"
-          "Once" -> "Day (1-31)"
-          else -> "Day (1-31)"
-        }
-
+        val dueDayLabel = if (cadence == "Weekly") "Day (1-7)" else "Due Day (1-31)"
         OutlinedTextField(
           value = dueDay,
           onValueChange = {
@@ -434,27 +494,28 @@ fun NewRecurringBillSheet(
               dueDay = it
             }
           },
-          label = { Text(dueDayLabel) },
+          label = { Text(dueDayLabel, fontSize = 12.5.sp) },
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
           singleLine = true,
+          shape = RoundedCornerShape(14.dp),
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = BachatInk,
-            unfocusedBorderColor = BachatDivider
+            focusedContainerColor = colors.surface,
+            unfocusedContainerColor = colors.surface,
+            focusedBorderColor = colors.ink,
+            unfocusedBorderColor = colors.divider,
+            focusedTextColor = colors.textPrimary,
+            unfocusedTextColor = colors.textPrimary,
+            focusedLabelColor = colors.ink,
+            unfocusedLabelColor = colors.textSecondary,
+            cursorColor = colors.ink
           ),
-          modifier = Modifier.weight(1f).testTag("bill_dueday_input")
+          modifier = Modifier.weight(0.85f).testTag("bill_dueday_input")
         )
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // Category Chips
-      Text(
-        text = "Category",
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
+      // Category Horizontal Chips
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -470,78 +531,113 @@ fun NewRecurringBillSheet(
         }
       }
 
-      Spacer(modifier = Modifier.height(12.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // Payment Account Tag
-      Text(
-        text = "Payment Method",
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("UPI", "Bank", "Cash").forEach { tag ->
-          BachatFilterChip(
-            label = tag,
-            selected = accountTag == tag,
-            onClick = { accountTag = tag }
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.height(12.dp))
-
-      // Auto-pay toggle
+      // Payment Method + Auto-Pay Toggle in One Compact Row
       Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
       ) {
-        Column {
-          Text(text = "Auto-debit / Auto-pay", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BachatTextPrimary)
-          Text(text = "Mark as automatically paid on due date", fontSize = 12.sp, color = BachatTextSecondary)
+        Row(
+          modifier = Modifier
+            .weight(1f)
+            .horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+          listOf("UPI", "Bank", "Cash").forEach { tag ->
+            BachatFilterChip(
+              label = tag,
+              selected = accountTag == tag,
+              onClick = { accountTag = tag }
+            )
+          }
         }
-        Switch(
-          checked = isAutoPay,
-          onCheckedChange = { isAutoPay = it },
-          colors = SwitchDefaults.colors(
-            checkedThumbColor = Color.White,
-            checkedTrackColor = BachatInk
+
+        Row(
+          modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (isAutoPay) colors.ink else colors.surface)
+            .border(0.8.dp, if (isAutoPay) colors.ink else colors.divider, RoundedCornerShape(999.dp))
+            .clickable { isAutoPay = !isAutoPay }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+          Icon(
+            imageVector = Icons.Default.Autorenew,
+            contentDescription = null,
+            tint = if (isAutoPay) colors.onInk else colors.textPrimary,
+            modifier = Modifier.size(14.dp)
           )
-        )
+          Text(
+            text = if (isAutoPay) "Auto-Pay On" else "Auto-Pay",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (isAutoPay) colors.onInk else colors.textPrimary,
+            maxLines = 1
+          )
+        }
       }
 
-      Spacer(modifier = Modifier.height(20.dp))
+      Spacer(modifier = Modifier.height(8.dp))
+
+      // Optional Note
+      OutlinedTextField(
+        value = note,
+        onValueChange = { note = it },
+        label = { Text("Note (Optional)", fontSize = 12.5.sp) },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedContainerColor = colors.surface,
+          unfocusedContainerColor = colors.surface,
+          focusedBorderColor = colors.ink,
+          unfocusedBorderColor = colors.divider,
+          focusedTextColor = colors.textPrimary,
+          unfocusedTextColor = colors.textPrimary,
+          focusedLabelColor = colors.ink,
+          unfocusedLabelColor = colors.textSecondary,
+          cursorColor = colors.ink
+        ),
+        modifier = Modifier.fillMaxWidth().testTag("bill_note_input")
+      )
+
+      Spacer(modifier = Modifier.height(14.dp))
 
       // Save Button
       Button(
         onClick = {
           val amt = amountText.toDoubleOrNull() ?: 0.0
-          val day = dueDay.toIntOrNull() ?: 1
+          val maxDay = if (cadence == "Weekly") 7 else 31
+          val day = (dueDay.toIntOrNull() ?: 1).coerceIn(1, maxDay)
           if (title.isNotBlank() && amt > 0) {
             onSave(title.trim(), amt, selectedCategory, day, cadence, accountTag, note.trim(), isAutoPay)
           }
         },
         enabled = title.isNotBlank() && (amountText.toDoubleOrNull() ?: 0.0) > 0,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(999.dp),
         colors = ButtonDefaults.buttonColors(
-          containerColor = BachatInk,
-          contentColor = Color.White
+          containerColor = colors.ink,
+          contentColor = colors.onInk,
+          disabledContainerColor = colors.surface,
+          disabledContentColor = colors.textSecondary
         ),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
         modifier = Modifier
           .fillMaxWidth()
-          .height(50.dp)
+          .height(48.dp)
           .testTag("save_bill_button")
       ) {
         Text(
           text = if (editingBill != null) "Update Recurring Bill" else "Add Recurring Bill",
           fontSize = 15.sp,
-          fontWeight = FontWeight.Bold
+          fontWeight = FontWeight.Bold,
+          maxLines = 1
         )
       }
 
-      Spacer(modifier = Modifier.height(20.dp))
+      Spacer(modifier = Modifier.height(14.dp))
     }
   }
 }

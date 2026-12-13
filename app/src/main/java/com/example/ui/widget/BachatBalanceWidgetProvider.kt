@@ -97,6 +97,7 @@ class BachatBalanceWidgetProvider : AppWidgetProvider() {
           // Click on '+' button to quick add transaction
           val addIntent = Intent(context, MainActivity::class.java).apply {
             action = "com.example.ACTION_QUICK_ADD"
+            putExtra("quick_action", "new_transaction")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
           }
           val addPendingIntent = PendingIntent.getActivity(

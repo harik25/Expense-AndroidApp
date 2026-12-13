@@ -4,32 +4,35 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,14 +41,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,16 +56,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.example.data.local.ReceiptStorage
 import com.example.data.model.CategoryItem
 import com.example.data.model.DEFAULT_CATEGORIES
 import com.example.data.model.Transaction
@@ -71,15 +76,11 @@ import com.example.ui.components.CategoryIconButton
 import com.example.ui.components.SegmentedToggle
 import com.example.ui.components.getCategoryIcon
 import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDangerTint
-import com.example.ui.theme.BachatDivider
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
 import com.example.ui.theme.BachatSuccess
-import com.example.ui.theme.BachatSuccessTint
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
+import com.example.ui.theme.BachatTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -105,6 +106,8 @@ fun NewTransactionSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val context = LocalContext.current
   val keyboardController = LocalSoftwareKeyboardController.current
+  val coroutineScope = rememberCoroutineScope()
+  val colors = BachatTheme.colors
 
   fun handleDismiss() {
     keyboardController?.hide()
@@ -133,6 +136,7 @@ fun NewTransactionSheet(
   var receiptUriString by remember {
     mutableStateOf(editingTransaction?.receiptUri)
   }
+  var showReceiptPreview by remember { mutableStateOf(false) }
 
   var selectedCalendar by remember {
     mutableStateOf(Calendar.getInstance().apply {
@@ -142,44 +146,47 @@ fun NewTransactionSheet(
     })
   }
 
-  // Photo / Receipt Picker Launcher
   val photoPickerLauncher = rememberLauncherForActivityResult(
-    contract = ActivityResultContracts.GetContent()
+    contract = ActivityResultContracts.PickVisualMedia()
   ) { uri: Uri? ->
-    receiptUriString = uri?.toString()
+    uri?.let { sourceUri ->
+      coroutineScope.launch(Dispatchers.IO) {
+        val persisted = ReceiptStorage.persistReceiptImage(context, sourceUri) ?: sourceUri.toString()
+        withContext(Dispatchers.Main) {
+          receiptUriString = persisted
+        }
+      }
+    }
   }
 
   val isExpense = transactionType == TransactionType.EXPENSE
-  val activeColor = if (isExpense) BachatDanger else BachatSuccess
-  val activeTint = if (isExpense) BachatDangerTint else BachatSuccessTint
-
-  val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-  val timeFormat = SimpleDateFormat("hh:mm a", Locale.getDefault())
+  val activeAccentColor = if (isExpense) BachatDanger else BachatSuccess
+  val activeTextColor = if (isExpense) colors.dangerText else colors.successText
+  val shortDateFormat = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
 
   ModalBottomSheet(
     onDismissRequest = { handleDismiss() },
     sheetState = sheetState,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    containerColor = Color.White,
+    containerColor = colors.cardBackground,
     dragHandle = {
       Box(
         modifier = Modifier
-          .padding(top = 10.dp, bottom = 4.dp)
+          .padding(top = 8.dp, bottom = 4.dp)
           .size(width = 36.dp, height = 4.dp)
           .clip(RoundedCornerShape(999.dp))
-          .background(BachatTextSecondary.copy(alpha = 0.3f))
+          .background(colors.textSecondary.copy(alpha = 0.3f))
       )
     }
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
         .imePadding()
-        .padding(horizontal = 20.dp, vertical = 6.dp)
+        .padding(horizontal = 20.dp, vertical = 4.dp)
         .testTag("new_transaction_sheet")
     ) {
-      // Header: Title + Close Button
+      // Header
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,9 +194,9 @@ fun NewTransactionSheet(
       ) {
         Text(
           text = if (isEditing) "Edit Transaction" else "New Transaction",
-          fontSize = 19.sp,
+          fontSize = 18.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
         IconButton(
           onClick = { handleDismiss() },
@@ -198,13 +205,13 @@ fun NewTransactionSheet(
           Icon(
             imageVector = Icons.Default.Close,
             contentDescription = "Close",
-            tint = BachatTextSecondary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp)
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
       val effectiveCategories = if (categories.isNotEmpty()) categories else DEFAULT_CATEGORIES
       val expenseCategoryList = effectiveCategories.filter { it.type == TransactionType.EXPENSE }
@@ -227,18 +234,19 @@ fun NewTransactionSheet(
             }
           }
         },
-        selectedTextColor = if (isExpense) BachatDanger else BachatSuccess
+        selectedTextColor = activeTextColor
       )
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // 2. Large Amount Input Box with ₹ Prefix
+      // 2. Hero Amount Box
       Box(
         modifier = Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(18.dp))
-          .background(BachatSurface)
-          .padding(horizontal = 16.dp, vertical = 8.dp),
+          .clip(RoundedCornerShape(16.dp))
+          .background(colors.surface)
+          .border(0.8.dp, colors.divider, RoundedCornerShape(16.dp))
+          .padding(horizontal = 16.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
       ) {
         Row(
@@ -248,12 +256,11 @@ fun NewTransactionSheet(
         ) {
           Text(
             text = "₹",
-            fontSize = 30.sp,
+            fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
-            color = activeColor
+            color = activeTextColor
           )
           Spacer(modifier = Modifier.width(6.dp))
-
           OutlinedTextField(
             value = amountInput,
             onValueChange = { input ->
@@ -264,15 +271,15 @@ fun NewTransactionSheet(
             placeholder = {
               Text(
                 text = "0",
-                fontSize = 30.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = BachatTextSecondary.copy(alpha = 0.5f)
+                color = colors.textSecondary.copy(alpha = 0.55f)
               )
             },
             textStyle = TextStyle(
-              fontSize = 30.sp,
+              fontSize = 28.sp,
               fontWeight = FontWeight.ExtraBold,
-              color = activeColor,
+              color = activeTextColor,
               textAlign = TextAlign.Start
             ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -281,7 +288,12 @@ fun NewTransactionSheet(
               focusedContainerColor = Color.Transparent,
               unfocusedContainerColor = Color.Transparent,
               focusedBorderColor = Color.Transparent,
-              unfocusedBorderColor = Color.Transparent
+              unfocusedBorderColor = Color.Transparent,
+              focusedTextColor = activeTextColor,
+              unfocusedTextColor = activeTextColor,
+              focusedPlaceholderColor = colors.textSecondary.copy(alpha = 0.55f),
+              unfocusedPlaceholderColor = colors.textSecondary.copy(alpha = 0.55f),
+              cursorColor = activeTextColor
             ),
             modifier = Modifier
               .weight(1f, fill = false)
@@ -290,18 +302,9 @@ fun NewTransactionSheet(
         }
       }
 
-      Spacer(modifier = Modifier.height(6.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // 3. Category Selector with Eyebrow Label & Color System
-      Text(
-        text = "SELECT CATEGORY",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-
+      // 3. Category Horizontal Strip
       Row(
         modifier = Modifier
           .fillMaxWidth()
@@ -309,8 +312,8 @@ fun NewTransactionSheet(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
       ) {
         val currentCategoryList = if (isExpense) expenseCategoryList else incomeCategoryList
-        val currentBaseColor = if (isExpense) BachatDanger else BachatSuccess
-        val currentTintColor = if (isExpense) BachatDangerTint else BachatSuccessTint
+        val currentBaseColor = activeAccentColor
+        val currentTintColor = if (isExpense) colors.dangerTint else colors.successTint
 
         currentCategoryList.forEach { cat ->
           CategoryIconButton(
@@ -324,85 +327,9 @@ fun NewTransactionSheet(
         }
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // 4. Date & Time Picker (Un-merged)
-      Text(
-        text = "DATE & TIME",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(44.dp)
-          .clip(RoundedCornerShape(14.dp))
-          .background(BachatSurface)
-          .clickable {
-            val currentYear = selectedCalendar.get(Calendar.YEAR)
-            val currentMonth = selectedCalendar.get(Calendar.MONTH)
-            val currentDay = selectedCalendar.get(Calendar.DAY_OF_MONTH)
-
-            DatePickerDialog(
-              context,
-              { _, y, m, d ->
-                val hour = selectedCalendar.get(Calendar.HOUR_OF_DAY)
-                val min = selectedCalendar.get(Calendar.MINUTE)
-                TimePickerDialog(
-                  context,
-                  { _, h, mn ->
-                    val newCal = Calendar.getInstance().apply {
-                      set(y, m, d, h, mn, 0)
-                    }
-                    selectedCalendar = newCal
-                  },
-                  hour,
-                  min,
-                  false
-                ).show()
-              },
-              currentYear,
-              currentMonth,
-              currentDay
-            ).show()
-          }
-          .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.fillMaxWidth()
-        ) {
-          Icon(
-            imageVector = Icons.Default.CalendarMonth,
-            contentDescription = null,
-            tint = BachatTextPrimary,
-            modifier = Modifier.size(18.dp)
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "${dateFormat.format(selectedCalendar.time)}, ${timeFormat.format(selectedCalendar.time)}",
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = BachatTextPrimary
-          )
-        }
-      }
-
-      Spacer(modifier = Modifier.height(10.dp))
-
-      // 5. Account Tag Selector (Un-merged)
-      Text(
-        text = "ACCOUNT TAG",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
+      // 4. Account Tag Selector
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -413,161 +340,209 @@ fun NewTransactionSheet(
           Box(
             modifier = Modifier
               .weight(1f)
-              .clip(RoundedCornerShape(14.dp))
-              .background(if (isSelected) BachatInk else BachatSurface)
+              .clip(RoundedCornerShape(12.dp))
+              .background(if (isSelected) colors.ink else colors.surface)
+              .border(0.8.dp, if (isSelected) colors.ink else colors.divider, RoundedCornerShape(12.dp))
               .clickable { selectedAccountTag = tag }
-              .padding(vertical = 10.dp)
+              .padding(vertical = 9.dp)
               .testTag("tag_$tag"),
             contentAlignment = Alignment.Center
           ) {
             Text(
               text = tag,
-              fontSize = 13.sp,
+              fontSize = 12.5.sp,
               fontWeight = FontWeight.Bold,
-              color = if (isSelected) Color.White else BachatTextSecondary
+              color = if (isSelected) colors.onInk else colors.textPrimary
             )
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // 6. Note Field (Un-merged)
-      Text(
-        text = "NOTE (OPTIONAL)",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-      OutlinedTextField(
-        value = note,
-        onValueChange = { note = it },
-        placeholder = { Text("What was this for?", fontSize = 12.5.sp, color = BachatTextSecondary) },
-        singleLine = true,
-        textStyle = TextStyle(fontSize = 12.5.sp, color = BachatTextPrimary),
-        shape = RoundedCornerShape(14.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-          focusedContainerColor = BachatSurface,
-          unfocusedContainerColor = BachatSurface,
-          focusedBorderColor = BachatInk,
-          unfocusedBorderColor = Color.Transparent
-        ),
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(46.dp)
-          .testTag("note_input")
-      )
-
-      Spacer(modifier = Modifier.height(10.dp))
-
-      // Receipt Attachment Row
-      if (!receiptUriString.isNullOrBlank()) {
-        Box(
+      // 5. Compact Quick Options Row (Date/Time + Receipt + Secret)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+      ) {
+        // Date & Time Pill
+        Row(
           modifier = Modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(BachatSurface)
-            .padding(horizontal = 12.dp),
-          contentAlignment = Alignment.CenterStart
+            .weight(1.35f)
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colors.surface)
+            .border(0.8.dp, colors.divider, RoundedCornerShape(12.dp))
+            .clickable {
+              val currentYear = selectedCalendar.get(Calendar.YEAR)
+              val currentMonth = selectedCalendar.get(Calendar.MONTH)
+              val currentDay = selectedCalendar.get(Calendar.DAY_OF_MONTH)
+
+              DatePickerDialog(
+                context,
+                { _, y, m, d ->
+                  val hour = selectedCalendar.get(Calendar.HOUR_OF_DAY)
+                  val min = selectedCalendar.get(Calendar.MINUTE)
+                  TimePickerDialog(
+                    context,
+                    { _, h, mn ->
+                      selectedCalendar = Calendar.getInstance().apply {
+                        set(y, m, d, h, mn, 0)
+                      }
+                    },
+                    hour,
+                    min,
+                    false
+                  ).show()
+                },
+                currentYear,
+                currentMonth,
+                currentDay
+              ).show()
+            }
+            .padding(horizontal = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              AsyncImage(
-                model = receiptUriString,
-                contentDescription = "Receipt thumbnail",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
-              )
-              Spacer(modifier = Modifier.width(8.dp))
-              Text("Receipt attached", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = BachatTextPrimary)
-            }
-            IconButton(onClick = { receiptUriString = null }, modifier = Modifier.size(24.dp)) {
-              Icon(imageVector = Icons.Default.Close, contentDescription = "Remove receipt", tint = BachatDanger, modifier = Modifier.size(16.dp))
-            }
-          }
+          Icon(
+            imageVector = Icons.Default.CalendarMonth,
+            contentDescription = "Select Date & Time",
+            tint = colors.textPrimary,
+            modifier = Modifier.size(16.dp)
+          )
+          Text(
+            text = shortDateFormat.format(selectedCalendar.time),
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
         }
-      } else {
-        Box(
+
+        // Receipt Pill
+        Row(
           modifier = Modifier
-            .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(BachatSurface)
-            .clickable { photoPickerLauncher.launch("image/*") }
-            .padding(horizontal = 12.dp),
-          contentAlignment = Alignment.CenterStart
+            .weight(1f)
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (!receiptUriString.isNullOrBlank()) colors.indigoTint else colors.surface)
+            .border(0.8.dp, if (!receiptUriString.isNullOrBlank()) colors.indigoText.copy(alpha = 0.35f) else colors.divider, RoundedCornerShape(12.dp))
+            .clickable {
+              if (!receiptUriString.isNullOrBlank()) {
+                showReceiptPreview = true
+              } else {
+                photoPickerLauncher.launch(
+                  PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
+              }
+            }
+            .padding(horizontal = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.Center
         ) {
-          Row(verticalAlignment = Alignment.CenterVertically) {
+          if (!receiptUriString.isNullOrBlank()) {
+            AsyncImage(
+              model = receiptUriString,
+              contentDescription = "Receipt thumbnail",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp))
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "Receipt",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.Bold,
+              color = colors.indigoText,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f)
+            )
+            Icon(
+              imageVector = Icons.Default.Close,
+              contentDescription = "Remove receipt",
+              tint = colors.dangerText,
+              modifier = Modifier
+                .size(16.dp)
+                .clickable { receiptUriString = null }
+            )
+          } else {
             Icon(
               imageVector = Icons.Default.AddPhotoAlternate,
-              contentDescription = "Add Receipt",
-              tint = BachatTextSecondary,
-              modifier = Modifier.size(18.dp)
+              contentDescription = "Attach Receipt",
+              tint = colors.textPrimary,
+              modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
-              text = "Attach Receipt (Optional)",
-              fontSize = 12.5.sp,
+              text = "Receipt",
+              fontSize = 11.5.sp,
               fontWeight = FontWeight.SemiBold,
-              color = BachatTextSecondary
+              color = colors.textPrimary,
+              maxLines = 1
             )
           }
         }
-      }
 
-      Spacer(modifier = Modifier.height(10.dp))
-
-      Text(
-        text = "OPTIONS",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.5.sp,
-        color = BachatTextSecondary
-      )
-      Spacer(modifier = Modifier.height(6.dp))
-
-      // 6. Secret Switch Box
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(14.dp))
-          .background(BachatSurface)
-          .clickable { isSecret = !isSecret }
-          .padding(horizontal = 14.dp, vertical = 10.dp)
-      ) {
+        // Secret Pill Toggle
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (isSecret) colors.ink else colors.surface)
+            .border(0.8.dp, if (isSecret) colors.ink else colors.divider, RoundedCornerShape(12.dp))
+            .clickable { isSecret = !isSecret }
+            .padding(horizontal = 12.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween
+          horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-          Column {
-            Text("Mark Secret", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BachatTextPrimary)
-            Text("Hide from normal totals and lock with PIN", fontSize = 11.sp, color = BachatTextSecondary)
-          }
-          Switch(
-            checked = isSecret,
-            onCheckedChange = { isSecret = it },
-            colors = SwitchDefaults.colors(
-              checkedThumbColor = Color.White,
-              checkedTrackColor = BachatInk,
-              uncheckedThumbColor = Color.White,
-              uncheckedTrackColor = BachatDivider
-            ),
-            modifier = Modifier.size(width = 34.dp, height = 22.dp)
+          Icon(
+            imageVector = if (isSecret) Icons.Default.Lock else Icons.Default.LockOpen,
+            contentDescription = "Toggle Secret",
+            tint = if (isSecret) colors.onInk else colors.textPrimary,
+            modifier = Modifier.size(15.dp)
+          )
+          Text(
+            text = "Secret",
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (isSecret) colors.onInk else colors.textPrimary,
+            maxLines = 1
           )
         }
       }
 
-      Spacer(modifier = Modifier.height(14.dp))
+      Spacer(modifier = Modifier.height(8.dp))
 
-      // 7. Footer Action Buttons: Cancel & Save / Update
+      // 6. Compact Note Input (unclipped height >= 52dp with explicit text/cursor/placeholder colors)
+      OutlinedTextField(
+        value = note,
+        onValueChange = { note = it },
+        placeholder = { Text("Note (optional) — e.g. Lunch, Uber, Coffee", fontSize = 13.sp, color = colors.textSecondary) },
+        singleLine = true,
+        textStyle = TextStyle(fontSize = 13.5.sp, color = colors.textPrimary),
+        shape = RoundedCornerShape(12.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedContainerColor = colors.surface,
+          unfocusedContainerColor = colors.surface,
+          focusedBorderColor = colors.ink,
+          unfocusedBorderColor = colors.divider,
+          focusedTextColor = colors.textPrimary,
+          unfocusedTextColor = colors.textPrimary,
+          focusedPlaceholderColor = colors.textSecondary,
+          unfocusedPlaceholderColor = colors.textSecondary,
+          cursorColor = colors.ink
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(min = 52.dp)
+          .testTag("note_input")
+      )
+
+      Spacer(modifier = Modifier.height(12.dp))
+
+      // 7. Footer Action Buttons
       val parsedAmount = amountInput.toDoubleOrNull() ?: 0.0
       val isSaveEnabled = parsedAmount > 0.0
 
@@ -575,7 +550,6 @@ fun NewTransactionSheet(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        // Cancel Button
         Button(
           onClick = { handleDismiss() },
           shape = RoundedCornerShape(999.dp),
@@ -583,6 +557,7 @@ fun NewTransactionSheet(
             containerColor = BachatDanger,
             contentColor = Color.White
           ),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
           modifier = Modifier
             .weight(0.35f)
             .height(46.dp)
@@ -591,24 +566,24 @@ fun NewTransactionSheet(
           Text(
             text = "Cancel",
             fontSize = 14.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
           )
         }
 
-        // Save / Update Button
         Button(
           onClick = {
             if (isSaveEnabled) {
               keyboardController?.hide()
               onSaveTransaction(
-                if (note.isNotBlank()) note else selectedCategory,
+                if (note.isNotBlank()) note.trim() else selectedCategory,
                 parsedAmount,
                 transactionType,
                 selectedCategory,
                 selectedAccountTag,
                 selectedCalendar.timeInMillis,
                 isSecret,
-                note,
+                note.trim(),
                 receiptUriString
               )
             }
@@ -616,11 +591,12 @@ fun NewTransactionSheet(
           enabled = isSaveEnabled,
           shape = RoundedCornerShape(999.dp),
           colors = ButtonDefaults.buttonColors(
-            containerColor = BachatInk,
-            contentColor = BachatOnColor,
-            disabledContainerColor = BachatSurface,
-            disabledContentColor = BachatTextSecondary
+            containerColor = colors.ink,
+            contentColor = colors.onInk,
+            disabledContainerColor = colors.surface,
+            disabledContentColor = colors.textSecondary
           ),
+          contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
           modifier = Modifier
             .weight(0.65f)
             .height(46.dp)
@@ -639,13 +615,52 @@ fun NewTransactionSheet(
             Text(
               text = if (isEditing) "Update" else "Save",
               fontSize = 15.sp,
-              fontWeight = FontWeight.Bold
+              fontWeight = FontWeight.Bold,
+              maxLines = 1
             )
           }
         }
       }
 
-      Spacer(modifier = Modifier.height(16.dp))
+      Spacer(modifier = Modifier.height(12.dp))
+    }
+  }
+
+  if (showReceiptPreview && !receiptUriString.isNullOrBlank()) {
+    Dialog(onDismissRequest = { showReceiptPreview = false }) {
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = colors.cardBackground,
+        modifier = Modifier.fillMaxWidth()
+      ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Text(
+              text = "Attached Receipt",
+              fontSize = 16.sp,
+              fontWeight = FontWeight.Bold,
+              color = colors.textPrimary
+            )
+            IconButton(onClick = { showReceiptPreview = false }, modifier = Modifier.size(32.dp)) {
+              Icon(Icons.Default.Close, contentDescription = "Close preview", tint = colors.textSecondary)
+            }
+          }
+          Spacer(modifier = Modifier.height(8.dp))
+          AsyncImage(
+            model = receiptUriString,
+            contentDescription = "Receipt full preview",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+              .fillMaxWidth()
+              .heightIn(min = 200.dp, max = 420.dp)
+              .clip(RoundedCornerShape(12.dp))
+          )
+        }
+      }
     }
   }
 }

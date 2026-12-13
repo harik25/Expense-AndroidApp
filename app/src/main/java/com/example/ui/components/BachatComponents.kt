@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material3.AlertDialog
@@ -99,23 +100,16 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.data.model.Goal
+import com.example.data.model.Habit
 import com.example.data.model.Transaction
 import com.example.data.model.TransactionType
 import com.example.data.model.formatRupee
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.PauseCircleOutline
 import com.example.ui.theme.BachatAccentIndigo
-import com.example.ui.theme.BachatAccentIndigoTint
 import com.example.ui.theme.BachatDanger
-import com.example.ui.theme.BachatDangerTint
-import com.example.ui.theme.BachatDivider
-import com.example.ui.theme.BachatInk
-import com.example.ui.theme.BachatOnColor
 import com.example.ui.theme.BachatSuccess
-import com.example.ui.theme.BachatSuccessTint
-import com.example.ui.theme.BachatSurface
-import com.example.ui.theme.BachatTextPrimary
-import com.example.ui.theme.BachatTextSecondary
 import com.example.ui.theme.BachatWarning
-import com.example.ui.theme.BachatWarningTint
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -127,42 +121,77 @@ fun StatColumn(
   iconTint: Color,
   caption: String,
   value: String,
-  valueColor: Color = BachatTextPrimary,
+  valueColor: Color? = null,
+  compact: Boolean = false,
   modifier: Modifier = Modifier
 ) {
+  val colors = BachatTheme.colors
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     modifier = modifier
   ) {
-    Box(
-      modifier = Modifier
-        .size(36.dp)
-        .clip(RoundedCornerShape(10.dp))
-        .background(iconBgColor),
-      contentAlignment = Alignment.Center
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = caption,
-        tint = iconTint,
-        modifier = Modifier.size(18.dp)
+    if (compact) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+          modifier = Modifier
+            .size(20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(iconBgColor),
+          contentAlignment = Alignment.Center
+        ) {
+          Icon(
+            imageVector = icon,
+            contentDescription = caption,
+            tint = iconTint,
+            modifier = Modifier.size(12.dp)
+          )
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+          text = caption.uppercase(),
+          fontSize = 10.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.4.sp,
+          color = colors.textSecondary
+        )
+      }
+      Text(
+        text = value,
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.Bold,
+        color = valueColor ?: colors.textPrimary
+      )
+    } else {
+      Box(
+        modifier = Modifier
+          .size(36.dp)
+          .clip(RoundedCornerShape(10.dp))
+          .background(iconBgColor),
+        contentAlignment = Alignment.Center
+      ) {
+        Icon(
+          imageVector = icon,
+          contentDescription = caption,
+          tint = iconTint,
+          modifier = Modifier.size(18.dp)
+        )
+      }
+      Spacer(modifier = Modifier.height(6.dp))
+      Text(
+        text = caption.uppercase(),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.5.sp,
+        color = colors.textSecondary
+      )
+      Spacer(modifier = Modifier.height(2.dp))
+      Text(
+        text = value,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        color = valueColor ?: colors.textPrimary
       )
     }
-    Spacer(modifier = Modifier.height(6.dp))
-    Text(
-      text = caption.uppercase(),
-      fontSize = 11.sp,
-      fontWeight = FontWeight.SemiBold,
-      letterSpacing = 0.5.sp,
-      color = BachatTextSecondary
-    )
-    Spacer(modifier = Modifier.height(2.dp))
-    Text(
-      text = value,
-      fontSize = 16.sp,
-      fontWeight = FontWeight.Bold,
-      color = valueColor
-    )
   }
 }
 
@@ -170,15 +199,16 @@ fun StatColumn(
 fun BadgePill(
   text: String,
   modifier: Modifier = Modifier,
-  backgroundColor: Color = BachatSuccessTint,
+  backgroundColor: Color? = null,
   textColor: Color = BachatSuccess,
   icon: ImageVector? = null,
   iconTint: Color = textColor
 ) {
+  val resolvedBg = backgroundColor ?: BachatTheme.colors.successTint
   Box(
     modifier = modifier
       .clip(RoundedCornerShape(999.dp))
-      .background(backgroundColor)
+      .background(resolvedBg)
       .padding(horizontal = 10.dp, vertical = 4.dp),
     contentAlignment = Alignment.Center
   ) {
@@ -210,16 +240,17 @@ fun ThinProgressBar(
   progress: Float,
   modifier: Modifier = Modifier,
   fillColor: Color = BachatSuccess,
-  trackColor: Color = BachatDivider,
+  trackColor: Color? = null,
   height: Dp = 6.dp
 ) {
+  val resolvedTrack = trackColor ?: BachatTheme.colors.divider
   val clampedProgress = progress.coerceIn(0f, 1f)
   Box(
     modifier = modifier
       .fillMaxWidth()
       .height(height)
       .clip(RoundedCornerShape(999.dp))
-      .background(trackColor)
+      .background(resolvedTrack)
   ) {
     Box(
       modifier = Modifier
@@ -237,39 +268,44 @@ fun ToggleSwitchRow(
   subtitle: String,
   checked: Boolean,
   onCheckedChange: (Boolean) -> Unit,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  verticalPadding: Dp = 12.dp
 ) {
+  val colors = BachatTheme.colors
   Row(
     modifier = modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(16.dp))
-      .background(BachatSurface)
-      .padding(horizontal = 16.dp, vertical = 12.dp),
+      .background(colors.surface)
+      .padding(horizontal = 16.dp, vertical = verticalPadding),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween
   ) {
-    Column(modifier = Modifier.weight(1f)) {
+    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
       Text(
         text = title,
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
-        color = BachatTextPrimary
+        color = colors.textPrimary
       )
-      Text(
-        text = subtitle,
-        fontSize = 12.5.sp,
-        fontWeight = FontWeight.Normal,
-        color = BachatTextSecondary
-      )
+      if (subtitle.isNotBlank()) {
+        Text(
+          text = subtitle,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Normal,
+          color = colors.textSecondary
+        )
+      }
     }
     Switch(
       checked = checked,
       onCheckedChange = onCheckedChange,
       colors = SwitchDefaults.colors(
-        checkedThumbColor = Color.White,
-        checkedTrackColor = BachatInk,
-        uncheckedThumbColor = Color.White,
-        uncheckedTrackColor = BachatDivider
+        checkedThumbColor = colors.onInk,
+        checkedTrackColor = colors.ink,
+        uncheckedThumbColor = if (colors.isDark) Color(0xFFE4E4E7) else Color.White,
+        uncheckedTrackColor = if (colors.isDark) Color(0xFF3F3F46) else Color(0xFFD1D5DB),
+        uncheckedBorderColor = Color.Transparent
       )
     )
   }
@@ -312,7 +348,8 @@ val CATEGORY_ICON_MAP: Map<String, ImageVector> = mapOf(
   "AttachMoney" to Icons.Default.AttachMoney,
   "LocalGasStation" to Icons.Default.LocalGasStation,
   "Construction" to Icons.Default.Construction,
-  "PhoneIphone" to Icons.Default.PhoneIphone
+  "PhoneIphone" to Icons.Default.PhoneIphone,
+  "WaterDrop" to Icons.Default.WaterDrop
 )
 
 fun getCategoryIcon(category: String, iconName: String? = null): ImageVector {
@@ -348,8 +385,9 @@ fun TransactionRow(
   onClick: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
+  val colors = BachatTheme.colors
   val isExpense = transaction.type == TransactionType.EXPENSE
-  val iconBgColor = if (isExpense) BachatDangerTint else BachatSuccessTint
+  val iconBgColor = if (isExpense) colors.dangerTint else colors.successTint
   val iconColor = if (isExpense) BachatDanger else BachatSuccess
   val amountColor = if (isExpense) BachatDanger else BachatSuccess
   val categoryIcon = getCategoryIcon(transaction.category)
@@ -357,7 +395,7 @@ fun TransactionRow(
   val timeFormatter = SimpleDateFormat("HH:mm · dd MMM", Locale.getDefault())
   val dateFormatted = timeFormatter.format(Date(transaction.timestamp))
 
-  val hasDistinctTitle = transaction.title.isNotBlank() && 
+  val hasDistinctTitle = transaction.title.isNotBlank() &&
       !transaction.title.equals(transaction.category, ignoreCase = true)
   val primaryTitle = if (hasDistinctTitle) transaction.title else transaction.category
 
@@ -370,7 +408,6 @@ fun TransactionRow(
       .testTag("transaction_row_${transaction.id}"),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    // Dynamic Icon Avatar
     Box(
       modifier = Modifier
         .size(42.dp)
@@ -389,7 +426,6 @@ fun TransactionRow(
 
     Spacer(modifier = Modifier.width(12.dp))
 
-    // Middle Information
     Column(
       modifier = Modifier
         .weight(1f)
@@ -399,7 +435,7 @@ fun TransactionRow(
         text = primaryTitle,
         fontSize = 14.5.sp,
         fontWeight = FontWeight.SemiBold,
-        color = BachatTextPrimary,
+        color = colors.textPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis
       )
@@ -414,40 +450,38 @@ fun TransactionRow(
         Text(
           text = dateFormatted,
           fontSize = 11.sp,
-          color = BachatTextSecondary
+          color = colors.textSecondary
         )
 
-        // Show category chip if title was merchant/bill name
         if (hasDistinctTitle) {
           Box(
             modifier = Modifier
               .clip(RoundedCornerShape(5.dp))
-              .background(BachatSurface)
+              .background(colors.surface)
               .padding(horizontal = 5.dp, vertical = 1.dp)
           ) {
             Text(
               text = transaction.category,
               fontSize = 9.5.sp,
               fontWeight = FontWeight.Medium,
-              color = BachatTextPrimary,
+              color = colors.textPrimary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis
             )
           }
         }
 
-        // Account tag (UPI, Bank, Cash, Card)
         Box(
           modifier = Modifier
             .clip(RoundedCornerShape(5.dp))
-            .background(BachatSurface)
+            .background(colors.surface)
             .padding(horizontal = 5.dp, vertical = 1.dp)
         ) {
           Text(
             text = transaction.accountTag,
             fontSize = 9.5.sp,
             fontWeight = FontWeight.SemiBold,
-            color = BachatTextSecondary
+            color = colors.textSecondary
           )
         }
 
@@ -455,7 +489,7 @@ fun TransactionRow(
           Box(
             modifier = Modifier
               .clip(RoundedCornerShape(5.dp))
-              .background(BachatSuccessTint)
+              .background(colors.successTint)
               .padding(horizontal = 5.dp, vertical = 1.dp)
           ) {
             Text(
@@ -471,7 +505,7 @@ fun TransactionRow(
           Text(
             text = "· ${transaction.note}",
             fontSize = 11.sp,
-            color = BachatTextSecondary,
+            color = colors.textSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
@@ -491,7 +525,6 @@ fun TransactionRow(
 
     Spacer(modifier = Modifier.width(8.dp))
 
-    // Trailing Amount
     Column(horizontalAlignment = Alignment.End) {
       Text(
         text = (if (isExpense) "- " else "+ ") + formatRupee(transaction.amount),
@@ -504,7 +537,7 @@ fun TransactionRow(
         Text(
           text = "🔒 Secret",
           fontSize = 9.5.sp,
-          color = BachatTextSecondary
+          color = colors.textSecondary
         )
       }
     }
@@ -512,15 +545,20 @@ fun TransactionRow(
 }
 
 @Composable
-fun AppCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun AppCard(
+  modifier: Modifier = Modifier,
+  contentPadding: Dp = 16.dp,
+  content: @Composable ColumnScope.() -> Unit
+) {
+  val colors = BachatTheme.colors
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .shadow(4.dp, RoundedCornerShape(20.dp), clip = false)
+      .shadow(if (colors.isDark) 0.dp else 4.dp, RoundedCornerShape(20.dp), clip = false)
       .clip(RoundedCornerShape(20.dp))
-      .background(BachatTheme.colors.background)
-      .border(1.dp, BachatTheme.colors.divider, RoundedCornerShape(20.dp))
-      .padding(16.dp),
+      .background(colors.cardBackground)
+      .border(1.dp, colors.divider, RoundedCornerShape(20.dp))
+      .padding(contentPadding),
     content = content,
   )
 }
@@ -530,6 +568,7 @@ fun GoalCardContent(
   goal: Goal,
   spentAmount: Double
 ) {
+  val colors = BachatTheme.colors
   val target = goal.targetAmount
   val ratio = if (target > 0) (spentAmount / target).toFloat() else 0f
   val percentage = (ratio * 100).toInt()
@@ -553,13 +592,13 @@ fun GoalCardContent(
           text = goal.title,
           fontSize = 18.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(
-          text = "(monthly) • ${goal.category}",
+          text = "(${goal.cadence}) • ${goal.category}",
           fontSize = 13.sp,
-          color = BachatTextSecondary,
+          color = colors.textSecondary,
           fontWeight = FontWeight.Normal
         )
       }
@@ -567,14 +606,14 @@ fun GoalCardContent(
       Box(
         modifier = Modifier
           .clip(RoundedCornerShape(8.dp))
-          .background(BachatSurface)
+          .background(colors.surface)
           .padding(horizontal = 8.dp, vertical = 4.dp)
       ) {
         Text(
           text = "${percentage}%",
           fontSize = 12.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextSecondary
+          color = colors.textSecondary
         )
       }
     }
@@ -588,14 +627,14 @@ fun GoalCardContent(
         text = formatRupee(spentAmount),
         fontSize = 26.sp,
         fontWeight = FontWeight.ExtraBold,
-        color = BachatTextPrimary
+        color = colors.textPrimary
       )
       Spacer(modifier = Modifier.width(4.dp))
       Text(
         text = "/ ${formatRupee(target)}",
         fontSize = 16.sp,
         fontWeight = FontWeight.Medium,
-        color = BachatTextSecondary,
+        color = colors.textSecondary,
         modifier = Modifier.padding(bottom = 2.dp)
       )
     }
@@ -649,8 +688,11 @@ fun DashboardGoalCard(
   spentAmount: Double,
   onNavigateToGoals: () -> Unit,
   onClick: () -> Unit = {},
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  contentPadding: Dp = 12.dp,
+  compact: Boolean = false
 ) {
+  val colors = BachatTheme.colors
   val target = goal.targetAmount
   val ratio = if (target > 0) (spentAmount / target).toFloat() else 0f
   val percentage = (ratio * 100).toInt()
@@ -662,6 +704,7 @@ fun DashboardGoalCard(
   }
 
   AppCard(
+    contentPadding = contentPadding,
     modifier = modifier
       .clickable { onClick() }
       .testTag("dashboard_goal_card_${goal.id}")
@@ -672,7 +715,10 @@ fun DashboardGoalCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.weight(1f).padding(end = 8.dp)
+        ) {
           Box(
             modifier = Modifier
               .size(6.dp)
@@ -682,58 +728,208 @@ fun DashboardGoalCard(
           Spacer(modifier = Modifier.width(6.dp))
           Text(
             text = goal.title,
-            fontSize = 15.sp,
+            fontSize = if (compact) 13.sp else 14.5.sp,
             fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
           Spacer(modifier = Modifier.width(4.dp))
           Text(
-            text = "(monthly)",
-            fontSize = 12.5.sp,
-            color = BachatTextSecondary
+            text = "(${goal.cadence})",
+            fontSize = if (compact) 11.sp else 12.sp,
+            color = colors.textSecondary
           )
         }
 
         Text(
           text = "${formatRupee(spentAmount)} / ${formatRupee(target)}",
-          fontSize = 14.sp,
+          fontSize = if (compact) 12.sp else 13.5.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = colors.textPrimary
         )
       }
 
-      Spacer(modifier = Modifier.height(10.dp))
+      Spacer(modifier = Modifier.height(if (compact) 3.dp else 6.dp))
 
       ThinProgressBar(
         progress = ratio,
         fillColor = statusColor,
-        height = 4.dp
+        height = if (compact) 3.dp else 4.dp
       )
 
-      Spacer(modifier = Modifier.height(4.dp))
+      Spacer(modifier = Modifier.height(if (compact) 3.dp else 6.dp))
 
-      Text(
-        text = "${percentage}%",
-        fontSize = 12.5.sp,
-        fontWeight = FontWeight.Bold,
-        color = statusColor,
-        modifier = Modifier.align(Alignment.End)
-      )
-
-      Spacer(modifier = Modifier.height(10.dp))
-
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .clickable { onNavigateToGoals() }
-          .padding(vertical = 4.dp),
-        contentAlignment = Alignment.Center
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
       ) {
         Text(
-          text = "View all goals →",
-          fontSize = 14.sp,
+          text = "${percentage}%",
+          fontSize = if (compact) 11.sp else 12.sp,
           fontWeight = FontWeight.Bold,
-          color = BachatTextPrimary
+          color = statusColor
+        )
+
+        Text(
+          text = "View all goals →",
+          fontSize = if (compact) 11.5.sp else 13.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.textPrimary,
+          modifier = Modifier
+            .clickable { onNavigateToGoals() }
+            .padding(vertical = if (compact) 0.dp else 2.dp)
+        )
+      }
+    }
+  }
+}
+
+@Composable
+fun DashboardHabitCard(
+  habits: List<Habit>,
+  onNavigateToHabits: () -> Unit,
+  onToggleHabitToday: (Habit) -> Unit,
+  modifier: Modifier = Modifier,
+  contentPadding: Dp = 12.dp,
+  compact: Boolean = false
+) {
+  val colors = BachatTheme.colors
+  val now = remember { Calendar.getInstance() }
+  val activeHabits = remember(habits) { habits.filter { !it.isPaused } }
+  val doneCount = remember(activeHabits) { activeHabits.count { it.isCompletedToday(now) } }
+  val totalCount = activeHabits.size
+  val ratio = if (totalCount > 0) doneCount.toFloat() / totalCount.toFloat() else 0f
+  val allDone = totalCount > 0 && doneCount == totalCount
+  val statusColor = if (allDone) BachatSuccess else BachatAccentIndigo
+  val nextHabit = remember(activeHabits) {
+    activeHabits.firstOrNull { !it.isCompletedToday(now) } ?: activeHabits.firstOrNull()
+  }
+  val bestStreak = remember(activeHabits) {
+    activeHabits.maxOfOrNull { it.currentStreak(now) } ?: 0
+  }
+
+  AppCard(
+    contentPadding = contentPadding,
+    modifier = modifier
+      .clickable { onNavigateToHabits() }
+      .testTag("dashboard_habit_card")
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier
+            .weight(1f)
+            .padding(end = 8.dp)
+        ) {
+          Box(
+            modifier = Modifier
+              .size(6.dp)
+              .clip(CircleShape)
+              .background(statusColor)
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = "Daily Habits",
+            fontSize = if (compact) 13.sp else 14.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          if (bestStreak > 0) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "(${bestStreak}d streak)",
+              fontSize = if (compact) 11.sp else 12.sp,
+              color = colors.textSecondary,
+              maxLines = 1
+            )
+          }
+        }
+
+        Text(
+          text = "$doneCount / $totalCount today",
+          fontSize = if (compact) 12.sp else 13.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = if (allDone) colors.successText else colors.textPrimary
+        )
+      }
+
+      Spacer(modifier = Modifier.height(if (compact) 3.dp else 6.dp))
+
+      ThinProgressBar(
+        progress = ratio,
+        fillColor = statusColor,
+        height = if (compact) 3.dp else 4.dp
+      )
+
+      Spacer(modifier = Modifier.height(if (compact) 3.dp else 6.dp))
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+      ) {
+        if (nextHabit != null) {
+          val nextDone = nextHabit.isCompletedToday(now)
+          val pillLabel = when {
+            allDone -> "All done today"
+            nextHabit.isIntervalHabit() -> "${nextHabit.title} · ${nextHabit.todayCheckInCount(now)}/${nextHabit.targetCompletionsPerDay()}"
+            else -> nextHabit.title
+          }
+          Box(
+            modifier = Modifier
+              .weight(1f, fill = false)
+              .padding(end = 8.dp)
+          ) {
+            Surface(
+              onClick = { onToggleHabitToday(nextHabit) },
+              shape = RoundedCornerShape(999.dp),
+              color = if (nextDone) colors.successTint else colors.ink,
+              modifier = Modifier.testTag("dashboard_habit_quick_toggle")
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(
+                  horizontal = if (compact) 8.dp else 10.dp,
+                  vertical = if (compact) 3.dp else 5.dp
+                )
+              ) {
+                Icon(
+                  imageVector = if (nextDone) Icons.Default.Check else Icons.Default.NotificationsActive,
+                  contentDescription = null,
+                  tint = if (nextDone) colors.successText else colors.onInk,
+                  modifier = Modifier.size(if (compact) 11.dp else 13.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                  text = pillLabel,
+                  fontSize = if (compact) 11.sp else 12.sp,
+                  fontWeight = FontWeight.Bold,
+                  color = if (nextDone) colors.successText else colors.onInk,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis
+                )
+              }
+            }
+          }
+        }
+
+        Text(
+          text = "View all habits →",
+          fontSize = if (compact) 11.5.sp else 13.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.textPrimary,
+          modifier = Modifier
+            .clickable { onNavigateToHabits() }
+            .padding(vertical = if (compact) 0.dp else 2.dp)
         )
       }
     }
@@ -760,21 +956,23 @@ fun GoalCard(
 fun RowActionPopup(
   onDismiss: () -> Unit,
   onEdit: () -> Unit,
-  onDelete: () -> Unit
+  onDelete: () -> Unit,
+  secondaryActionLabel: String? = null,
+  onSecondaryAction: (() -> Unit)? = null
 ) {
+  val colors = BachatTheme.colors
   Dialog(onDismissRequest = onDismiss) {
     Surface(
       shape = RoundedCornerShape(18.dp),
-      color = Color.White,
+      color = colors.cardBackground,
       shadowElevation = 8.dp,
       modifier = Modifier
-        .width(220.dp)
+        .width(230.dp)
         .testTag("row_action_popup")
     ) {
       Column(
         modifier = Modifier.padding(vertical = 6.dp)
       ) {
-        // Edit
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -789,7 +987,7 @@ fun RowActionPopup(
           Icon(
             imageVector = Icons.Default.Edit,
             contentDescription = null,
-            tint = BachatInk,
+            tint = colors.ink,
             modifier = Modifier.size(18.dp)
           )
           Spacer(modifier = Modifier.width(14.dp))
@@ -797,13 +995,42 @@ fun RowActionPopup(
             text = "Edit",
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
-            color = BachatInk
+            color = colors.textPrimary
           )
         }
 
-        HorizontalDivider(color = BachatDivider, thickness = 0.8.dp)
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+          HorizontalDivider(color = colors.divider, thickness = 0.8.dp)
 
-        // Delete
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .clickable {
+                onDismiss()
+                onSecondaryAction()
+              }
+              .padding(horizontal = 20.dp, vertical = 14.dp)
+              .testTag("action_popup_secondary"),
+            verticalAlignment = Alignment.CenterVertically
+          ) {
+            Icon(
+              imageVector = Icons.Default.PauseCircleOutline,
+              contentDescription = null,
+              tint = colors.ink,
+              modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(14.dp))
+            Text(
+              text = secondaryActionLabel,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.textPrimary
+            )
+          }
+        }
+
+        HorizontalDivider(color = colors.divider, thickness = 0.8.dp)
+
         Row(
           modifier = Modifier
             .fillMaxWidth()
@@ -843,6 +1070,7 @@ fun ConfirmDialog(
   onConfirm: () -> Unit,
   onDismiss: () -> Unit
 ) {
+  val colors = BachatTheme.colors
   AlertDialog(
     onDismissRequest = onDismiss,
     title = {
@@ -850,14 +1078,14 @@ fun ConfirmDialog(
         text = title,
         fontSize = 18.sp,
         fontWeight = FontWeight.Bold,
-        color = BachatTextPrimary
+        color = colors.textPrimary
       )
     },
     text = {
       Text(
         text = message,
         fontSize = 14.sp,
-        color = BachatTextSecondary
+        color = colors.textSecondary
       )
     },
     dismissButton = {
@@ -869,7 +1097,7 @@ fun ConfirmDialog(
           text = cancelText,
           fontSize = 14.sp,
           fontWeight = FontWeight.SemiBold,
-          color = BachatTextSecondary
+          color = colors.textSecondary
         )
       }
     },
@@ -894,7 +1122,7 @@ fun ConfirmDialog(
       }
     },
     shape = RoundedCornerShape(24.dp),
-    containerColor = Color.White
+    containerColor = colors.cardBackground
   )
 }
 
@@ -903,42 +1131,44 @@ fun EmptyState(
   icon: ImageVector,
   message: String,
   helperText: String,
-  modifier: Modifier = Modifier
+  modifier: Modifier = Modifier,
+  compact: Boolean = false
 ) {
+  val colors = BachatTheme.colors
   Column(
     modifier = modifier
       .fillMaxWidth()
-      .padding(vertical = 40.dp, horizontal = 24.dp),
+      .padding(vertical = if (compact) 6.dp else 40.dp, horizontal = if (compact) 16.dp else 24.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center
   ) {
     Box(
       modifier = Modifier
-        .size(64.dp)
+        .size(if (compact) 34.dp else 64.dp)
         .clip(CircleShape)
-        .background(BachatSurface),
+        .background(colors.surface),
       contentAlignment = Alignment.Center
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = BachatTextSecondary,
-        modifier = Modifier.size(32.dp)
+        tint = colors.textSecondary,
+        modifier = Modifier.size(if (compact) 18.dp else 32.dp)
       )
     }
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(if (compact) 4.dp else 14.dp))
     Text(
       text = message,
-      fontSize = 16.sp,
+      fontSize = if (compact) 13.sp else 16.sp,
       fontWeight = FontWeight.Bold,
-      color = BachatTextPrimary,
+      color = colors.textPrimary,
       textAlign = TextAlign.Center
     )
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(if (compact) 2.dp else 6.dp))
     Text(
       text = helperText,
-      fontSize = 13.sp,
-      color = BachatTextSecondary,
+      fontSize = if (compact) 11.sp else 13.sp,
+      color = colors.textSecondary,
       textAlign = TextAlign.Center
     )
   }
@@ -950,13 +1180,16 @@ fun SegmentedToggle(
   selectedIndex: Int,
   onSelect: (Int) -> Unit,
   modifier: Modifier = Modifier,
-  selectedTextColor: Color = BachatInk
+  selectedTextColor: Color? = null
 ) {
+  val colors = BachatTheme.colors
+  val activeTextColor = selectedTextColor ?: colors.ink
   Box(
     modifier = modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(999.dp))
-      .background(BachatSurface)
+      .background(colors.surface)
+      .border(0.8.dp, colors.divider, RoundedCornerShape(999.dp))
       .padding(4.dp)
   ) {
     Row(modifier = Modifier.fillMaxWidth()) {
@@ -966,16 +1199,22 @@ fun SegmentedToggle(
           modifier = Modifier
             .weight(1f)
             .clip(RoundedCornerShape(999.dp))
-            .background(if (isSelected) Color.White else Color.Transparent)
+            .then(
+              if (isSelected && !colors.isDark) Modifier.shadow(1.5.dp, RoundedCornerShape(999.dp), clip = false)
+              else Modifier
+            )
+            .background(if (isSelected) colors.selectedSegmentBg else Color.Transparent)
             .clickable { onSelect(index) }
-            .padding(vertical = 9.dp),
+            .padding(vertical = 9.dp, horizontal = 6.dp),
           contentAlignment = Alignment.Center
         ) {
           Text(
             text = title,
-            fontSize = 14.sp,
+            fontSize = 13.5.sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected) selectedTextColor else BachatTextSecondary
+            color = if (isSelected) activeTextColor else colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
           )
         }
       }
@@ -991,10 +1230,11 @@ fun BachatFilterChip(
   modifier: Modifier = Modifier,
   icon: ImageVector? = null
 ) {
+  val colors = BachatTheme.colors
   Box(
     modifier = modifier
       .clip(RoundedCornerShape(999.dp))
-      .background(if (selected) BachatInk else BachatSurface)
+      .background(if (selected) colors.ink else colors.surface)
       .clickable { onClick() }
       .padding(horizontal = 14.dp, vertical = 8.dp),
     contentAlignment = Alignment.Center
@@ -1004,7 +1244,7 @@ fun BachatFilterChip(
         Icon(
           imageVector = icon,
           contentDescription = null,
-          tint = if (selected) Color.White else BachatTextSecondary,
+          tint = if (selected) colors.onInk else colors.textSecondary,
           modifier = Modifier.size(14.dp)
         )
         Spacer(modifier = Modifier.width(6.dp))
@@ -1013,7 +1253,7 @@ fun BachatFilterChip(
         text = label,
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        color = if (selected) Color.White else BachatTextSecondary
+        color = if (selected) colors.onInk else colors.textSecondary
       )
     }
   }
@@ -1029,6 +1269,7 @@ fun CategoryIconButton(
   tintColor: Color,
   modifier: Modifier = Modifier
 ) {
+  val colors = BachatTheme.colors
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     modifier = modifier
@@ -1054,14 +1295,14 @@ fun CategoryIconButton(
       text = label,
       fontSize = 11.5.sp,
       fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-      color = if (selected) BachatTextPrimary else BachatTextSecondary,
+      color = if (selected) colors.textPrimary else colors.textSecondary,
       maxLines = 1
     )
   }
 }
 
 // -------------------------------------------------------------
-// NEW FEATURE COMPONENTS: OVERSPEND ALERTS, RECURRING BILLS, MOM
+// OVERSPEND ALERTS, RECURRING BILLS, MOM
 // -------------------------------------------------------------
 
 @Composable
@@ -1073,21 +1314,30 @@ fun OverspendAlertBanner(
 ) {
   if (alerts.isEmpty()) return
 
+  val colors = BachatTheme.colors
   val criticalAlert = alerts.firstOrNull { it.isExceeded } ?: alerts.first()
   val isExceeded = criticalAlert.isExceeded
+  val containerBg = if (isExceeded) colors.dangerTint else colors.warningTint
+  val borderCol = if (isExceeded) BachatDanger.copy(alpha = 0.45f) else BachatWarning.copy(alpha = 0.45f)
+  val titleCol = if (colors.isDark) {
+    if (isExceeded) Color(0xFFFCA5A5) else Color(0xFFFCD34D)
+  } else {
+    if (isExceeded) Color(0xFF991B1B) else Color(0xFF92400E)
+  }
+  val bodyCol = if (colors.isDark) {
+    if (isExceeded) Color(0xFFFECACA) else Color(0xFFFDE68A)
+  } else {
+    if (isExceeded) Color(0xFFB91C1C) else Color(0xFFB45309)
+  }
 
   Card(
     modifier = modifier
       .fillMaxWidth()
+      .then(if (onViewBudgets != null) Modifier.clickable { onViewBudgets() } else Modifier)
       .testTag("overspend_alert_banner"),
     shape = RoundedCornerShape(16.dp),
-    colors = CardDefaults.cardColors(
-      containerColor = if (isExceeded) Color(0xFFFEF2F2) else Color(0xFFFFFBEB)
-    ),
-    border = BorderStroke(
-      width = 1.dp,
-      color = if (isExceeded) Color(0xFFFCA5A5) else Color(0xFFFCD34D)
-    )
+    colors = CardDefaults.cardColors(containerColor = containerBg),
+    border = BorderStroke(width = 1.dp, color = borderCol)
   ) {
     Column(modifier = Modifier.padding(14.dp)) {
       Row(
@@ -1119,7 +1369,7 @@ fun OverspendAlertBanner(
               text = if (isExceeded) "Overspend Alert!" else "Budget Warning",
               fontSize = 14.sp,
               fontWeight = FontWeight.Bold,
-              color = if (isExceeded) Color(0xFF991B1B) else Color(0xFF92400E)
+              color = titleCol
             )
             Text(
               text = if (isExceeded) {
@@ -1128,7 +1378,7 @@ fun OverspendAlertBanner(
                 "${criticalAlert.category} is at ${criticalAlert.percentageUsed.toInt()}% of budget (${formatRupee(criticalAlert.budgetLimit - criticalAlert.spentAmount)} left)"
               },
               fontSize = 12.5.sp,
-              color = if (isExceeded) Color(0xFFB91C1C) else Color(0xFFB45309),
+              color = bodyCol,
               fontWeight = FontWeight.Medium
             )
           }
@@ -1141,7 +1391,7 @@ fun OverspendAlertBanner(
           text = "+ ${alerts.size - 1} other category alerts",
           fontSize = 11.5.sp,
           fontWeight = FontWeight.SemiBold,
-          color = if (isExceeded) Color(0xFF991B1B) else Color(0xFF92400E)
+          color = titleCol
         )
       }
     }
@@ -1155,6 +1405,7 @@ fun CategoryBudgetProgressCard(
   modifier: Modifier = Modifier
 ) {
   if (budgets.isEmpty()) return
+  val colors = BachatTheme.colors
 
   AppCard(
     modifier = modifier
@@ -1172,7 +1423,7 @@ fun CategoryBudgetProgressCard(
             modifier = Modifier
               .size(28.dp)
               .clip(CircleShape)
-              .background(BachatAccentIndigoTint),
+              .background(colors.indigoTint),
             contentAlignment = Alignment.Center
           ) {
             Icon(
@@ -1187,7 +1438,7 @@ fun CategoryBudgetProgressCard(
             text = "Category Budgets & Limits",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary
+            color = colors.textPrimary
           )
         }
 
@@ -1196,7 +1447,7 @@ fun CategoryBudgetProgressCard(
             text = "Manage",
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = BachatInk,
+            color = colors.ink,
             modifier = Modifier.clickable { onManageBudgets() }
           )
         }
@@ -1210,15 +1461,21 @@ fun CategoryBudgetProgressCard(
           val isWarning = item.percentageUsed in 80.0..99.9
 
           val statusColor = when {
+            isExceeded -> colors.dangerText
+            isWarning -> colors.warningText
+            else -> colors.successText
+          }
+
+          val barColor = when {
             isExceeded -> BachatDanger
             isWarning -> BachatWarning
             else -> BachatSuccess
           }
 
           val statusBgColor = when {
-            isExceeded -> BachatDangerTint
-            isWarning -> BachatWarningTint
-            else -> BachatSuccessTint
+            isExceeded -> colors.dangerTint
+            isWarning -> colors.warningTint
+            else -> colors.successTint
           }
 
           Column(modifier = Modifier.fillMaxWidth()) {
@@ -1247,7 +1504,7 @@ fun CategoryBudgetProgressCard(
                   text = item.category,
                   fontSize = 13.5.sp,
                   fontWeight = FontWeight.SemiBold,
-                  color = BachatTextPrimary
+                  color = colors.textPrimary
                 )
               }
 
@@ -1256,7 +1513,7 @@ fun CategoryBudgetProgressCard(
                   text = "${formatRupee(item.spentAmount)} / ${formatRupee(item.budgetLimit)}",
                   fontSize = 12.sp,
                   fontWeight = FontWeight.Medium,
-                  color = if (isExceeded) BachatDanger else BachatTextSecondary
+                  color = if (isExceeded) colors.dangerText else colors.textSecondary
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 BadgePill(
@@ -1269,21 +1526,20 @@ fun CategoryBudgetProgressCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Progress bar
             val progress = (item.spentAmount / item.budgetLimit).toFloat().coerceIn(0f, 1f)
             Box(
               modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(BachatSurface)
+                .background(colors.surface)
             ) {
               Box(
                 modifier = Modifier
                   .fillMaxWidth(progress)
                   .height(6.dp)
                   .clip(RoundedCornerShape(3.dp))
-                  .background(statusColor)
+                  .background(barColor)
               )
             }
           }
@@ -1302,11 +1558,12 @@ fun RecurringBillRowItem(
   onClick: () -> Unit = onEditClick,
   modifier: Modifier = Modifier
 ) {
-  val isPaid = bill.isPaidForCurrentMonth(currentMonthKey)
-  val today = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
-  val isOverdue = !isPaid && today > bill.dueDayOfMonth
-  val isDueToday = !isPaid && today == bill.dueDayOfMonth
-  val daysLeft = bill.dueDayOfMonth - today
+  val colors = BachatTheme.colors
+  val now = remember { Calendar.getInstance() }
+  val isPaid = bill.isPaidForCurrentPeriod(now)
+  val daysLeft = bill.daysUntilDue(now)
+  val isOverdue = !bill.isPaused && !isPaid && daysLeft < 0
+  val isDueToday = !bill.isPaused && !isPaid && daysLeft == 0
 
   AppCard(
     modifier = modifier
@@ -1327,13 +1584,25 @@ fun RecurringBillRowItem(
           modifier = Modifier
             .size(42.dp)
             .clip(CircleShape)
-            .background(if (isPaid) BachatSuccessTint else if (isOverdue) BachatDangerTint else BachatAccentIndigoTint),
+            .background(
+              when {
+                bill.isPaused -> colors.surface
+                isPaid -> colors.successTint
+                isOverdue -> colors.dangerTint
+                else -> colors.indigoTint
+              }
+            ),
           contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = if (isPaid) Icons.Default.CheckCircle else getCategoryIcon(bill.category),
             contentDescription = null,
-            tint = if (isPaid) BachatSuccess else if (isOverdue) BachatDanger else BachatAccentIndigo,
+            tint = when {
+              bill.isPaused -> colors.textSecondary
+              isPaid -> BachatSuccess
+              isOverdue -> BachatDanger
+              else -> BachatAccentIndigo
+            },
             modifier = Modifier.size(22.dp)
           )
         }
@@ -1345,19 +1614,20 @@ fun RecurringBillRowItem(
             text = bill.title,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary,
+            color = if (bill.isPaused) colors.textSecondary else colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
           )
           Spacer(modifier = Modifier.height(2.dp))
           Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-              text = "Due on ${bill.dueDayOfMonth}${getDaySuffix(bill.dueDayOfMonth)}",
+              text = bill.dueScheduleLabel(),
               fontSize = 12.sp,
-              color = BachatTextSecondary
+              color = colors.textSecondary
             )
             Spacer(modifier = Modifier.width(6.dp))
             val badgeText = when {
+              bill.isPaused -> "Paused"
               isPaid -> "Paid ✓"
               isOverdue -> "Overdue"
               isDueToday -> "Due Today"
@@ -1365,65 +1635,70 @@ fun RecurringBillRowItem(
               else -> bill.cadence
             }
             val badgeBg = when {
-              isPaid -> BachatSuccessTint
-              isOverdue -> BachatDangerTint
-              isDueToday || (daysLeft in 1..3) -> BachatWarningTint
-              else -> BachatSurface
+              bill.isPaused -> colors.surface
+              isPaid -> colors.successTint
+              isOverdue -> colors.dangerTint
+              isDueToday || (daysLeft in 1..3) -> colors.warningTint
+              else -> colors.surface
             }
             val badgeColor = when {
-              isPaid -> BachatSuccess
-              isOverdue -> BachatDanger
-              isDueToday || (daysLeft in 1..3) -> BachatWarning
-              else -> BachatTextSecondary
+              bill.isPaused -> colors.textSecondary
+              isPaid -> colors.successText
+              isOverdue -> colors.dangerText
+              isDueToday || (daysLeft in 1..3) -> colors.warningText
+              else -> colors.textSecondary
             }
             BadgePill(text = badgeText, backgroundColor = badgeBg, textColor = badgeColor)
           }
         }
       }
 
+      Spacer(modifier = Modifier.width(8.dp))
+
       Column(horizontalAlignment = Alignment.End) {
         Text(
           text = formatRupee(bill.amount),
           fontSize = 16.sp,
           fontWeight = FontWeight.ExtraBold,
-          color = BachatTextPrimary
+          color = if (bill.isPaused) colors.textSecondary else colors.textPrimary
         )
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        if (!isPaid) {
-          Button(
-            onClick = onPayClick,
-            shape = RoundedCornerShape(20.dp),
-            colors = ButtonDefaults.buttonColors(
-              containerColor = if (isOverdue) BachatDanger else BachatInk,
-              contentColor = Color.White
-            ),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            modifier = Modifier.height(28.dp)
-          ) {
-            Text(text = "Pay & Log", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        when {
+          bill.isPaused -> {
+            Text(
+              text = "Paused",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.textSecondary
+            )
           }
-        } else {
-          Text(
-            text = "Settled",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = BachatSuccess
-          )
+          !isPaid -> {
+            Button(
+              onClick = onPayClick,
+              shape = RoundedCornerShape(999.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = if (isOverdue) BachatDanger else colors.ink,
+                contentColor = if (isOverdue) Color.White else colors.onInk
+              ),
+              contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+              modifier = Modifier
+            ) {
+              Text(text = "Pay & Log", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+          }
+          else -> {
+            Text(
+              text = "Settled",
+              fontSize = 11.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.successText
+            )
+          }
         }
       }
     }
-  }
-}
-
-private fun getDaySuffix(day: Int): String {
-  if (day in 11..13) return "th"
-  return when (day % 10) {
-    1 -> "st"
-    2 -> "nd"
-    3 -> "rd"
-    else -> "th"
   }
 }
 
@@ -1432,13 +1707,13 @@ fun MonthOverMonthInsightsCard(
   insight: com.example.data.model.MonthOverMonthInsight,
   modifier: Modifier = Modifier
 ) {
+  val colors = BachatTheme.colors
   AppCard(
     modifier = modifier
       .fillMaxWidth()
       .testTag("mom_insights_card")
   ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-      // Card Header
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1449,7 +1724,7 @@ fun MonthOverMonthInsightsCard(
             modifier = Modifier
               .size(28.dp)
               .clip(CircleShape)
-              .background(BachatAccentIndigoTint),
+              .background(colors.indigoTint),
             contentAlignment = Alignment.Center
           ) {
             Icon(
@@ -1464,7 +1739,7 @@ fun MonthOverMonthInsightsCard(
             text = "Month-over-Month Insights",
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            color = BachatTextPrimary
+            color = colors.textPrimary
           )
         }
 
@@ -1472,33 +1747,32 @@ fun MonthOverMonthInsightsCard(
           val isLower = insight.isLower
           BadgePill(
             text = (if (isLower) "↓ " else "↑ ") + "${insight.percentageChange.toInt()}% vs Last Mo",
-            backgroundColor = if (isLower) BachatSuccessTint else BachatDangerTint,
-            textColor = if (isLower) BachatSuccess else BachatDanger
+            backgroundColor = if (isLower) colors.successTint else colors.dangerTint,
+            textColor = if (isLower) colors.successText else colors.dangerText
           )
         }
       }
 
       Spacer(modifier = Modifier.height(14.dp))
 
-      // Main Delta Comparison Stats
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
       ) {
         Column {
-          Text(text = "THIS MONTH", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BachatTextSecondary)
+          Text(text = "THIS MONTH", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
           Spacer(modifier = Modifier.height(2.dp))
-          Text(text = formatRupee(insight.thisMonthTotal), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = BachatTextPrimary)
+          Text(text = formatRupee(insight.thisMonthTotal), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = colors.textPrimary)
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-          Text(text = "LAST MONTH", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BachatTextSecondary)
+          Text(text = "LAST MONTH", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
           Spacer(modifier = Modifier.height(2.dp))
-          Text(text = formatRupee(insight.lastMonthTotal), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = BachatTextSecondary)
+          Text(text = formatRupee(insight.lastMonthTotal), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = colors.textSecondary)
         }
 
         Column(horizontalAlignment = Alignment.End) {
-          Text(text = "DIFFERENCE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = BachatTextSecondary)
+          Text(text = "DIFFERENCE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textSecondary)
           Spacer(modifier = Modifier.height(2.dp))
           val diffPrefix = if (insight.diffAmount >= 0) "+ " else "- "
           Text(
@@ -1510,10 +1784,9 @@ fun MonthOverMonthInsightsCard(
         }
       }
 
-      // Peak Day & Daily Velocity Callout
       if (insight.peakSpendDayLabel.isNotBlank() || insight.thisMonthDailyAvg > 0) {
         Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(color = BachatDivider, thickness = 0.8.dp)
+        HorizontalDivider(color = colors.divider, thickness = 0.8.dp)
         Spacer(modifier = Modifier.height(12.dp))
 
         Row(
@@ -1526,13 +1799,13 @@ fun MonthOverMonthInsightsCard(
                 text = "⚡ Peak Spend Day",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = BachatTextSecondary
+                color = colors.textSecondary
               )
               Text(
                 text = "${insight.peakSpendDayLabel} (${formatRupee(insight.peakSpendDayAmount)})",
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = BachatTextPrimary
+                color = colors.textPrimary
               )
             }
           }
@@ -1542,22 +1815,21 @@ fun MonthOverMonthInsightsCard(
               text = "🔥 Daily Burn Rate",
               fontSize = 11.5.sp,
               fontWeight = FontWeight.Bold,
-              color = BachatTextSecondary
+              color = colors.textSecondary
             )
             Text(
               text = "${formatRupee(insight.thisMonthDailyAvg)}/day (Proj: ${formatRupee(insight.projectedMonthEndTotal)})",
               fontSize = 12.5.sp,
               fontWeight = FontWeight.SemiBold,
-              color = BachatTextPrimary
+              color = colors.textPrimary
             )
           }
         }
       }
 
-      // Category Shift Badges (Food +12%, Transport -25%)
       if (insight.categoryShifts.isNotEmpty()) {
         Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(color = BachatDivider, thickness = 0.8.dp)
+        HorizontalDivider(color = colors.divider, thickness = 0.8.dp)
         Spacer(modifier = Modifier.height(10.dp))
 
         Text(
@@ -1565,7 +1837,7 @@ fun MonthOverMonthInsightsCard(
           fontSize = 11.sp,
           fontWeight = FontWeight.Bold,
           letterSpacing = 0.5.sp,
-          color = BachatTextSecondary
+          color = colors.textSecondary
         )
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -1580,7 +1852,7 @@ fun MonthOverMonthInsightsCard(
                 Icon(
                   imageVector = getCategoryIcon(shift.category),
                   contentDescription = null,
-                  tint = BachatTextSecondary,
+                  tint = colors.textSecondary,
                   modifier = Modifier.size(14.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
@@ -1588,7 +1860,7 @@ fun MonthOverMonthInsightsCard(
                   text = shift.category,
                   fontSize = 13.sp,
                   fontWeight = FontWeight.Medium,
-                  color = BachatTextPrimary
+                  color = colors.textPrimary
                 )
               }
 
@@ -1596,13 +1868,13 @@ fun MonthOverMonthInsightsCard(
                 Text(
                   text = "${formatRupee(shift.currentMonthAmount)} vs ${formatRupee(shift.lastMonthAmount)}",
                   fontSize = 12.sp,
-                  color = BachatTextSecondary
+                  color = colors.textSecondary
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 BadgePill(
                   text = if (shift.isIncrease) "+${shift.percentageChange.toInt()}% 🔺" else "-${shift.percentageChange.toInt()}% 🔻",
-                  backgroundColor = if (shift.isIncrease) BachatDangerTint else BachatSuccessTint,
-                  textColor = if (shift.isIncrease) BachatDanger else BachatSuccess
+                  backgroundColor = if (shift.isIncrease) colors.dangerTint else colors.successTint,
+                  textColor = if (shift.isIncrease) colors.dangerText else colors.successText
                 )
               }
             }
@@ -1610,14 +1882,13 @@ fun MonthOverMonthInsightsCard(
         }
       }
 
-      // Smart Key Takeaways
       if (insight.keyTakeaways.isNotEmpty()) {
         Spacer(modifier = Modifier.height(12.dp))
         Box(
           modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(BachatSurface)
+            .background(colors.surface)
             .padding(10.dp)
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1626,7 +1897,7 @@ fun MonthOverMonthInsightsCard(
                 text = "💡 $takeaway",
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
-                color = BachatTextPrimary,
+                color = colors.textPrimary,
                 lineHeight = 16.sp
               )
             }
