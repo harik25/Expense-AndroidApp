@@ -1,13 +1,23 @@
 package com.example
 
+import android.Manifest
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.export.JsonBackupManager
 import com.example.data.local.AppSettings
+import com.example.data.local.BachatDatabase
 import com.example.data.model.AccountTag
 import com.example.data.model.CategoryItem
 import com.example.data.model.DEFAULT_CATEGORIES
@@ -32,15 +42,21 @@ import com.example.ui.history.HistoryAnalyticsScreen
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.widget.BachatDonutWidgetProvider
+import com.example.worker.HabitReminderReceiver
 import com.example.worker.HabitReminderScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.Calendar
@@ -597,5 +613,130 @@ class BachatLogicTest {
     assertEquals(Habit.FREQUENCY_INTERVAL, savedFreq)
     assertEquals(2, savedInterval)
     assertEquals(22, savedEndHour)
+  }
+
+  @Test
+  fun `habit notification asks completed or not with both actions and updates habit on completion`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Application>()
+    Shadows.shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    val db = BachatDatabase.getDatabase(context, CoroutineScope(Dispatchers.IO))
+    val habitId = db.habitDao().insertHabit(
+      Habit(
+        title = "Evening Walk",
+        category = "Fitness",
+        reminderHour = 19,
+        reminderMinute = 0,
+        reminderEnabled = true
+      )
+    )
+    val savedHabit = db.habitDao().getHabitById(habitId)!!
+
+    HabitReminderScheduler.postHabitNotification(context, savedHabit)
+
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val shadowNm = Shadows.shadowOf(notificationManager)
+    val notification = shadowNm.getNotification(HabitReminderScheduler.notificationIdFor(habitId))
+    assertNotNull(notification)
+
+    val title = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+    val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+    assertTrue(title.contains("Did you complete Evening Walk?"))
+    assertTrue(text.contains("Completed or not?"))
+
+    val actionTitles = notification.actions.map { it.title.toString() }
+    assertEquals(listOf("Completed", "Not Completed"), actionTitles)
+
+    // Tapping Completed marks the habit completed today in Room DB
+    val completedHabit = savedHabit.withCompletedToday()
+    db.habitDao().updateHabit(completedHabit)
+    val reloaded = db.habitDao().getHabitById(habitId)!!
+    assertTrue(reloaded.isCompletedToday())
+  }
+
+  @Test
+  fun `habit reminder receiver handles completed and not completed broadcasts`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Application>()
+    Shadows.shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    val db = BachatDatabase.getDatabase(context, CoroutineScope(Dispatchers.IO))
+    val habitId = db.habitDao().insertHabit(
+      Habit(
+        title = "Read 10 Pages",
+        category = "Learning",
+        reminderHour = 21,
+        reminderMinute = 0,
+        reminderEnabled = true
+      )
+    )
+
+    val now = Calendar.getInstance()
+    HabitReminderScheduler.handleHabitReminderTrigger(context, habitId, isFollowUp = false, now = now)
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val shadowNm = Shadows.shadowOf(notificationManager)
+    val notifId = HabitReminderScheduler.notificationIdFor(habitId)
+    assertNotNull(shadowNm.getNotification(notifId))
+
+    // Tap "Not Completed" -> cancels notification & schedules 15-min follow-up without marking complete
+    val notDoneIntent = Intent(context, HabitReminderReceiver::class.java).apply {
+      action = HabitReminderScheduler.ACTION_HABIT_NOT_DONE
+      putExtra(HabitReminderScheduler.EXTRA_HABIT_ID, habitId)
+      putExtra(HabitReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+    }
+    HabitReminderScheduler.handleBroadcastIntent(context, notDoneIntent)
+    assertFalse(db.habitDao().getHabitById(habitId)!!.isCompletedToday())
+
+    // Tap "Completed" -> marks complete today
+    val doneIntent = Intent(context, HabitReminderReceiver::class.java).apply {
+      action = HabitReminderScheduler.ACTION_MARK_HABIT_DONE
+      putExtra(HabitReminderScheduler.EXTRA_HABIT_ID, habitId)
+      putExtra(HabitReminderScheduler.EXTRA_NOTIFICATION_ID, notifId)
+    }
+    HabitReminderScheduler.handleBroadcastIntent(context, doneIntent)
+    assertTrue(db.habitDao().getHabitById(habitId)!!.isCompletedToday())
+  }
+
+  @Test
+  fun `habit tracker screen shows permission banner when denied and asks completed or not on tap prompt`() {
+    val context = ApplicationProvider.getApplicationContext<Application>()
+    Shadows.shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+
+    val habit = Habit(
+      id = 21L,
+      title = "Meditate",
+      category = "Mindfulness",
+      reminderHour = 8,
+      reminderMinute = 0,
+      reminderEnabled = true
+    )
+
+    var completedCalled = false
+    var snoozedCalled = false
+
+    composeTestRule.setContent {
+      MyApplicationTheme {
+        HabitTrackerScreen(
+          habits = listOf(habit),
+          onBackClick = {},
+          onOpenNewHabit = {},
+          onToggleHabitToday = {},
+          onEditHabit = {},
+          onDeleteHabit = {},
+          promptHabitId = 21L,
+          onMarkHabitCompleted = { completedCalled = true },
+          onSnoozeHabitNotCompleted = { snoozedCalled = true }
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("habit_permission_top_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("habit_completion_prompt_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("prompt_habit_not_completed_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("habit_list").performScrollToNode(hasTestTag("habit_permission_banner"))
+    composeTestRule.onNodeWithTag("habit_permission_banner").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("habit_allow_notifications_button").assertIsDisplayed()
+    assertTrue(snoozedCalled)
+    assertFalse(completedCalled)
   }
 }

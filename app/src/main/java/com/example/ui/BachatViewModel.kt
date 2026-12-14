@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.ui.graphics.Color
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.export.JsonBackupManager
@@ -52,7 +53,9 @@ import java.util.Locale
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -234,12 +237,40 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
 
     viewModelScope.launch {
       try {
-        val initialHabits = repository.allHabits.first()
-        val initialSettings = settingsManager.settingsFlow.first()
+        combine(repository.allHabits, settingsManager.settingsFlow) { habits, settings ->
+          val signature = habits.map {
+            listOf(
+              it.id,
+              it.reminderEnabled,
+              it.isPaused,
+              it.reminderHour,
+              it.reminderMinute,
+              it.reminderFrequencyType,
+              it.intervalHours,
+              it.windowEndHour,
+              it.windowEndMinute
+            )
+          } to settings.habitRemindersEnabled
+          Triple(signature, habits, settings.habitRemindersEnabled)
+        }
+          .distinctUntilChanged { old, new -> old.first == new.first }
+          .collectLatest { (_, habits, globalEnabled) ->
+            HabitReminderScheduler.rescheduleAll(application, habits, globalEnabled)
+          }
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  fun refreshHabitReminders() {
+    viewModelScope.launch {
+      try {
+        val habits = repository.allHabits.first()
+        val settings = settingsManager.settingsFlow.first()
         HabitReminderScheduler.rescheduleAll(
-          application,
-          initialHabits,
-          initialSettings.habitRemindersEnabled
+          getApplication(),
+          habits,
+          settings.habitRemindersEnabled
         )
       } catch (_: Exception) {
       }
@@ -409,6 +440,9 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
       val now = Calendar.getInstance()
       val updated = habit.withToggledToday(now)
       repository.updateHabit(updated)
+      if (updated.isCompletedToday(now)) {
+        dismissHabitNotificationAndFollowUp(updated.id)
+      }
       val msg = if (updated.isIntervalHabit()) {
         val done = updated.todayCheckInCount(now)
         val target = updated.targetCompletionsPerDay()
@@ -424,6 +458,54 @@ class BachatViewModel(application: Application) : AndroidViewModel(application) 
         "Unmarked '${habit.title}'"
       }
       _uiEvents.emit(BachatUiEvent.ShowToast(msg))
+    }
+  }
+
+  fun markHabitCompletedToday(habit: Habit) {
+    viewModelScope.launch {
+      val now = Calendar.getInstance()
+      val updated = habit.withCompletedToday(now)
+      repository.updateHabit(updated)
+      dismissHabitNotificationAndFollowUp(updated.id)
+      if (appSettings.value.habitRemindersEnabled && updated.reminderEnabled && !updated.isPaused) {
+        HabitReminderScheduler.scheduleHabitReminder(
+          getApplication(),
+          updated,
+          nowMillis = System.currentTimeMillis() + 60_000L
+        )
+      }
+      val msg = if (updated.isIntervalHabit()) {
+        val done = updated.todayCheckInCount(now)
+        val target = updated.targetCompletionsPerDay()
+        "Completed '${habit.title}' ($done/$target today)"
+      } else {
+        val streak = updated.currentStreak(now)
+        if (streak > 1) "Completed '${habit.title}'! ${streak}d streak" else "Completed '${habit.title}' today!"
+      }
+      _uiEvents.emit(BachatUiEvent.ShowToast(msg))
+    }
+  }
+
+  fun snoozeHabitNotCompleted(habit: Habit) {
+    viewModelScope.launch {
+      val ctx = getApplication<Application>()
+      try {
+        NotificationManagerCompat.from(ctx).cancel(HabitReminderScheduler.notificationIdFor(habit.id))
+      } catch (_: SecurityException) {
+      }
+      if (appSettings.value.habitRemindersEnabled && habit.reminderEnabled && !habit.isPaused) {
+        HabitReminderScheduler.scheduleFollowUpReminder(ctx, habit.id)
+      }
+      _uiEvents.emit(BachatUiEvent.ShowToast("Okay! We'll remind you about '${habit.title}' in 15 min"))
+    }
+  }
+
+  private fun dismissHabitNotificationAndFollowUp(habitId: Long) {
+    val ctx = getApplication<Application>()
+    HabitReminderScheduler.cancelFollowUpReminder(ctx, habitId)
+    try {
+      NotificationManagerCompat.from(ctx).cancel(HabitReminderScheduler.notificationIdFor(habitId))
+    } catch (_: SecurityException) {
     }
   }
 

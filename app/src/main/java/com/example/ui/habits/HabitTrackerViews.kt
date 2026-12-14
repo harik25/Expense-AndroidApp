@@ -2,8 +2,11 @@ package com.example.ui.habits
 
 import android.Manifest
 import android.app.TimePickerDialog
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,8 +59,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -75,6 +82,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.model.Habit
 import com.example.ui.components.AppCard
 import com.example.ui.components.BachatFilterChip
@@ -89,6 +99,9 @@ import com.example.ui.settings.PRESET_CATEGORY_COLORS
 import com.example.ui.theme.BachatAccentIndigo
 import com.example.ui.theme.BachatSuccess
 import com.example.ui.theme.BachatTheme
+import com.example.ui.theme.BachatWarning
+import com.example.worker.HabitReminderScheduler
+import com.example.worker.RecurringBillAndAlertWorker
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -141,14 +154,68 @@ fun HabitTrackerScreen(
   onEditHabit: (Habit) -> Unit,
   onDeleteHabit: (Habit) -> Unit,
   onTogglePauseHabit: (Habit) -> Unit = {},
+  globalRemindersEnabled: Boolean = true,
+  promptHabitId: Long? = null,
+  onPromptHabitHandled: () -> Unit = {},
+  onMarkHabitCompleted: (Habit) -> Unit = { onToggleHabitToday(it) },
+  onSnoozeHabitNotCompleted: (Habit) -> Unit = {},
+  onEnableGlobalReminders: () -> Unit = {},
   modifier: Modifier = Modifier
 ) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
   val colors = BachatTheme.colors
   val now = remember { Calendar.getInstance() }
   var selectedHabitForAction by remember { mutableStateOf<Habit?>(null) }
   var selectedFilter by remember { mutableStateOf(HabitFilter.ALL) }
 
+  var hasNotificationPermission by remember {
+    mutableStateOf(RecurringBillAndAlertWorker.hasNotificationPermission(context))
+  }
+  var hasExactAlarmPermission by remember {
+    mutableStateOf(HabitReminderScheduler.canScheduleExactAlarms(context))
+  }
+
+  DisposableEffect(lifecycleOwner, habits, globalRemindersEnabled) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        hasNotificationPermission = RecurringBillAndAlertWorker.hasNotificationPermission(context)
+        hasExactAlarmPermission = HabitReminderScheduler.canScheduleExactAlarms(context)
+        HabitReminderScheduler.rescheduleAll(context, habits, globalRemindersEnabled)
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+    }
+  }
+
+  val permissionLauncher = rememberLauncherForActivityResult(
+    contract = ActivityResultContracts.RequestPermission()
+  ) { granted ->
+    hasNotificationPermission = granted
+    if (granted) {
+      HabitReminderScheduler.rescheduleAll(context, habits, globalRemindersEnabled)
+    } else {
+      Toast.makeText(
+        context,
+        "Please allow notifications in App Settings to receive habit reminders",
+        Toast.LENGTH_SHORT
+      ).show()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        try {
+          val settingsIntent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+          }
+          context.startActivity(settingsIntent)
+        } catch (_: Exception) {
+        }
+      }
+    }
+  }
+
   val activeHabits = remember(habits) { habits.filter { !it.isPaused } }
+  val hasActiveReminderHabits = remember(activeHabits) { activeHabits.any { it.reminderEnabled } }
   val doneTodayCount = remember(activeHabits) { activeHabits.count { it.isCompletedToday(now) } }
   val pendingCount = (activeHabits.size - doneTodayCount).coerceAtLeast(0)
   val bestStreak = remember(habits) { habits.maxOfOrNull { it.currentStreak(now) } ?: 0 }
@@ -163,6 +230,10 @@ fun HabitTrackerScreen(
       HabitFilter.DONE -> habits.filter { !it.isPaused && it.isCompletedToday(now) }
       HabitFilter.PAUSED -> habits.filter { it.isPaused }
     }
+  }
+
+  val promptHabit = remember(promptHabitId, habits) {
+    promptHabitId?.let { id -> habits.firstOrNull { it.id == id && !it.isPaused } }
   }
 
   Scaffold(
@@ -194,21 +265,67 @@ fun HabitTrackerScreen(
           modifier = Modifier.align(Alignment.Center)
         )
 
-        IconButton(
-          onClick = onOpenNewHabit,
-          modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(colors.ink)
-            .align(Alignment.CenterEnd)
-            .testTag("add_habit_top_button")
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.align(Alignment.CenterEnd)
         ) {
-          Icon(
-            imageVector = Icons.Default.Add,
-            contentDescription = "Add Habit",
-            tint = colors.onInk,
-            modifier = Modifier.size(20.dp)
-          )
+          if (hasActiveReminderHabits && (!hasNotificationPermission || !globalRemindersEnabled || !hasExactAlarmPermission)) {
+            val isNotifMissing = !hasNotificationPermission
+            val isGlobalOff = hasNotificationPermission && !globalRemindersEnabled
+            IconButton(
+              onClick = {
+                when {
+                  isNotifMissing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> {
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                  }
+                  isGlobalOff -> onEnableGlobalReminders()
+                  !hasExactAlarmPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                    try {
+                      val alarmIntent = Intent(
+                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:${context.packageName}")
+                      )
+                      context.startActivity(alarmIntent)
+                    } catch (_: Exception) {
+                    }
+                  }
+                }
+              },
+              modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(BachatWarning.copy(alpha = 0.16f))
+                .testTag("habit_permission_top_button")
+            ) {
+              Icon(
+                imageVector = if (isNotifMissing || isGlobalOff) {
+                  Icons.Default.NotificationsOff
+                } else {
+                  Icons.Default.AccessAlarm
+                },
+                contentDescription = "Enable Habit Notifications",
+                tint = BachatWarning,
+                modifier = Modifier.size(18.dp)
+              )
+            }
+          }
+
+          IconButton(
+            onClick = onOpenNewHabit,
+            modifier = Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(colors.ink)
+              .testTag("add_habit_top_button")
+          ) {
+            Icon(
+              imageVector = Icons.Default.Add,
+              contentDescription = "Add Habit",
+              tint = colors.onInk,
+              modifier = Modifier.size(20.dp)
+            )
+          }
         }
       }
     },
@@ -383,6 +500,9 @@ fun HabitTrackerScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        val showPermissionBanner = hasActiveReminderHabits &&
+          (!hasNotificationPermission || !globalRemindersEnabled || !hasExactAlarmPermission)
+
         // Bounded List Space
         Box(
           modifier = Modifier
@@ -390,17 +510,52 @@ fun HabitTrackerScreen(
             .weight(1f)
         ) {
           if (filteredHabits.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-              EmptyState(
-                icon = Icons.Default.CheckCircle,
-                message = if (habits.isEmpty()) "No habits tracked yet" else "No ${selectedFilter.label.lowercase()} habits",
-                helperText = if (habits.isEmpty()) "Add a daily habit with an on-time reminder below" else "Try switching the filter pill above"
-              )
+            Column(modifier = Modifier.fillMaxSize()) {
+              if (showPermissionBanner) {
+                HabitPermissionBanner(
+                  hasNotificationPermission = hasNotificationPermission,
+                  globalRemindersEnabled = globalRemindersEnabled,
+                  hasExactAlarmPermission = hasExactAlarmPermission,
+                  onRequestNotificationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                      permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                  },
+                  onEnableGlobalReminders = onEnableGlobalReminders,
+                  onRequestExactAlarm = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                      try {
+                        val alarmIntent = Intent(
+                          Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                          Uri.parse("package:${context.packageName}")
+                        )
+                        context.startActivity(alarmIntent)
+                      } catch (_: Exception) {
+                        Toast.makeText(
+                          context,
+                          "Open App Settings > Alarms & reminders to allow exact scheduling",
+                          Toast.LENGTH_SHORT
+                        ).show()
+                      }
+                    }
+                  }
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+              }
+              Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                EmptyState(
+                  icon = Icons.Default.CheckCircle,
+                  message = if (habits.isEmpty()) "No habits tracked yet" else "No ${selectedFilter.label.lowercase()} habits",
+                  helperText = if (habits.isEmpty()) "Add a daily habit with an on-time reminder below" else "Try switching the filter pill above"
+                )
+              }
             }
           } else {
             LazyColumn(
-              modifier = Modifier.fillMaxSize(),
-              verticalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier
+                .fillMaxSize()
+                .testTag("habit_list"),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
               contentPadding = PaddingValues(bottom = 4.dp)
             ) {
               items(filteredHabits, key = { it.id }) { habit ->
@@ -410,6 +565,38 @@ fun HabitTrackerScreen(
                   onToggleToday = { onToggleHabitToday(habit) },
                   onClick = { selectedHabitForAction = habit }
                 )
+              }
+              if (showPermissionBanner) {
+                item(key = "permission_banner") {
+                  HabitPermissionBanner(
+                    hasNotificationPermission = hasNotificationPermission,
+                    globalRemindersEnabled = globalRemindersEnabled,
+                    hasExactAlarmPermission = hasExactAlarmPermission,
+                    onRequestNotificationPermission = {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                      }
+                    },
+                    onEnableGlobalReminders = onEnableGlobalReminders,
+                    onRequestExactAlarm = {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        try {
+                          val alarmIntent = Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:${context.packageName}")
+                          )
+                          context.startActivity(alarmIntent)
+                        } catch (_: Exception) {
+                          Toast.makeText(
+                            context,
+                            "Open App Settings > Alarms & reminders to allow exact scheduling",
+                            Toast.LENGTH_SHORT
+                          ).show()
+                        }
+                      }
+                    }
+                  )
+                }
               }
             }
           }
@@ -454,6 +641,168 @@ fun HabitTrackerScreen(
       secondaryActionLabel = if (habit.isPaused) "Resume Habit" else "Pause Habit",
       onSecondaryAction = { onTogglePauseHabit(habit) }
     )
+  }
+
+  promptHabit?.let { habit ->
+    val isInterval = habit.isIntervalHabit()
+    AlertDialog(
+      onDismissRequest = onPromptHabitHandled,
+      containerColor = colors.cardBackground,
+      titleContentColor = colors.textPrimary,
+      textContentColor = colors.textSecondary,
+      title = {
+        Text(
+          text = "Did you complete ${habit.title}?",
+          fontWeight = FontWeight.Bold,
+          fontSize = 17.sp
+        )
+      },
+      text = {
+        Text(
+          text = if (isInterval) {
+            val done = habit.todayCheckInCount(now)
+            val target = habit.targetCompletionsPerDay()
+            "Completed or not? Today's progress: $done/$target. Tap Completed to log +1 check-in, or Not Completed to remind again in 15 min."
+          } else {
+            "Completed or not? Tap Completed to mark it done today, or Not Completed to get a follow-up reminder in 15 min."
+          },
+          fontSize = 13.5.sp
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onMarkHabitCompleted(habit)
+            onPromptHabitHandled()
+          },
+          colors = ButtonDefaults.buttonColors(
+            containerColor = colors.ink,
+            contentColor = colors.onInk
+          ),
+          modifier = Modifier.testTag("prompt_habit_completed_button")
+        ) {
+          Text(if (isInterval) "Completed (+1)" else "Completed")
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = {
+            onSnoozeHabitNotCompleted(habit)
+            onPromptHabitHandled()
+          },
+          modifier = Modifier.testTag("prompt_habit_not_completed_button")
+        ) {
+          Text("Not Completed", color = colors.textSecondary)
+        }
+      },
+      modifier = Modifier.testTag("habit_completion_prompt_dialog")
+    )
+  }
+}
+
+@Composable
+private fun HabitPermissionBanner(
+  hasNotificationPermission: Boolean,
+  globalRemindersEnabled: Boolean,
+  hasExactAlarmPermission: Boolean,
+  onRequestNotificationPermission: () -> Unit,
+  onEnableGlobalReminders: () -> Unit,
+  onRequestExactAlarm: () -> Unit
+) {
+  val colors = BachatTheme.colors
+  val isNotifMissing = !hasNotificationPermission
+  val isGlobalOff = hasNotificationPermission && !globalRemindersEnabled
+
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = colors.surface,
+    border = BorderStroke(0.8.dp, BachatWarning.copy(alpha = 0.45f)),
+    modifier = Modifier
+      .fillMaxWidth()
+      .testTag("habit_permission_banner")
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 7.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+          .weight(1f)
+          .padding(end = 8.dp)
+      ) {
+        Icon(
+          imageVector = if (isNotifMissing || isGlobalOff) {
+            Icons.Default.NotificationsOff
+          } else {
+            Icons.Default.AccessAlarm
+          },
+          contentDescription = null,
+          tint = BachatWarning,
+          modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column {
+          Text(
+            text = when {
+              isNotifMissing -> "Notifications are disabled"
+              isGlobalOff -> "Habit reminders are off"
+              else -> "Allow exact alarms"
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+          Text(
+            text = when {
+              isNotifMissing -> "Tap Allow for habit check-in alerts"
+              isGlobalOff -> "Turn on reminders to ask on time"
+              else -> "For on-time reminders on Android 14+"
+            },
+            fontSize = 10.5.sp,
+            color = colors.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+          )
+        }
+      }
+
+      Button(
+        onClick = {
+          when {
+            isNotifMissing -> onRequestNotificationPermission()
+            isGlobalOff -> onEnableGlobalReminders()
+            !hasExactAlarmPermission -> onRequestExactAlarm()
+          }
+        },
+        shape = RoundedCornerShape(999.dp),
+        colors = ButtonDefaults.buttonColors(
+          containerColor = colors.ink,
+          contentColor = colors.onInk
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier
+          .heightIn(min = 32.dp)
+          .testTag(
+            when {
+              isNotifMissing -> "habit_allow_notifications_button"
+              isGlobalOff -> "habit_enable_global_reminders_button"
+              else -> "habit_allow_exact_alarm_button"
+            }
+          )
+      ) {
+        Text(
+          text = if (isGlobalOff) "Turn On" else "Allow",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Bold
+        )
+      }
+    }
   }
 }
 
@@ -705,9 +1054,14 @@ fun NewHabitSheet(
     ).targetCompletionsPerDay()
   }
 
+  var hasNotificationPermission by remember {
+    mutableStateOf(RecurringBillAndAlertWorker.hasNotificationPermission(context))
+  }
+
   val notificationPermissionLauncher = rememberLauncherForActivityResult(
     contract = ActivityResultContracts.RequestPermission()
   ) { granted ->
+    hasNotificationPermission = granted
     if (granted) {
       reminderEnabled = true
     } else {
@@ -717,6 +1071,20 @@ fun NewHabitSheet(
         "Enable notification permission to receive habit reminders",
         Toast.LENGTH_SHORT
       ).show()
+    }
+  }
+
+  LaunchedEffect(Unit) {
+    if (!isEditing && reminderEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) != PackageManager.PERMISSION_GRANTED
+    ) {
+      try {
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+      } catch (_: Exception) {
+      }
     }
   }
 
@@ -951,11 +1319,12 @@ fun NewHabitSheet(
                 Text(
                   text = when {
                     !reminderEnabled -> "Reminder paused"
+                    !hasNotificationPermission -> "Notification permission needed"
                     isInterval -> "${dailyTargetCount}x/day • Every ${intervalHours}h"
-                    else -> "On time every day"
+                    else -> "Asks Completed or Not on time"
                   },
                   fontSize = 10.5.sp,
-                  color = colors.textSecondary
+                  color = if (reminderEnabled && !hasNotificationPermission) BachatWarning else colors.textSecondary
                 )
               }
             }

@@ -116,7 +116,9 @@ fun BachatMainContainer(
   quickAddTrigger: Boolean = false,
   onQuickAddHandled: () -> Unit = {},
   openHabitsTrigger: Boolean = false,
-  onOpenHabitsHandled: () -> Unit = {}
+  onOpenHabitsHandled: () -> Unit = {},
+  openHabitPromptId: Long? = null,
+  onOpenHabitPromptHandled: () -> Unit = {}
 ) {
   val navController = rememberNavController()
   val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -364,7 +366,13 @@ fun BachatMainContainer(
               showNewHabitSheet = true
             },
             onDeleteHabit = { habit -> viewModel.deleteHabit(habit) },
-            onTogglePauseHabit = { habit -> viewModel.toggleHabitPaused(habit) }
+            onTogglePauseHabit = { habit -> viewModel.toggleHabitPaused(habit) },
+            globalRemindersEnabled = appSettings.habitRemindersEnabled,
+            promptHabitId = openHabitPromptId,
+            onPromptHabitHandled = onOpenHabitPromptHandled,
+            onMarkHabitCompleted = { habit -> viewModel.markHabitCompletedToday(habit) },
+            onSnoozeHabitNotCompleted = { habit -> viewModel.snoozeHabitNotCompleted(habit) },
+            onEnableGlobalReminders = { viewModel.setHabitRemindersEnabled(true) }
           )
         }
 

@@ -18,21 +18,26 @@ import com.example.data.model.AppThemeMode
 import com.example.ui.BachatViewModel
 import com.example.ui.navigation.BachatMainContainer
 import com.example.ui.theme.MyApplicationTheme
+import com.example.worker.HabitReminderScheduler
 import com.example.worker.RecurringBillAndAlertWorker
 
 class MainActivity : FragmentActivity() {
   private var quickAddTrigger by mutableStateOf(false)
   private var openHabitsTrigger by mutableStateOf(false)
+  private var openHabitPromptId by mutableStateOf<Long?>(null)
+  private var activeViewModel: BachatViewModel? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
     RecurringBillAndAlertWorker.schedule(this)
+    HabitReminderScheduler.ensureHabitChannel(this)
     handleIntentAction(intent)
 
     setContent {
       val viewModel: BachatViewModel = viewModel()
+      activeViewModel = viewModel
       val appSettings by viewModel.appSettings.collectAsStateWithLifecycle()
 
       val darkTheme = when (appSettings.themeMode) {
@@ -53,10 +58,17 @@ class MainActivity : FragmentActivity() {
           quickAddTrigger = quickAddTrigger,
           onQuickAddHandled = { quickAddTrigger = false },
           openHabitsTrigger = openHabitsTrigger,
-          onOpenHabitsHandled = { openHabitsTrigger = false }
+          onOpenHabitsHandled = { openHabitsTrigger = false },
+          openHabitPromptId = openHabitPromptId,
+          onOpenHabitPromptHandled = { openHabitPromptId = null }
         )
       }
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    activeViewModel?.refreshHabitReminders()
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -72,6 +84,10 @@ class MainActivity : FragmentActivity() {
     }
     if (intent?.getStringExtra("open_screen") == "habit_tracker") {
       openHabitsTrigger = true
+      val habitId = intent.getLongExtra(HabitReminderScheduler.EXTRA_OPEN_HABIT_ID, -1L)
+      if (habitId > 0L) {
+        openHabitPromptId = habitId
+      }
     }
   }
 }
