@@ -7,15 +7,20 @@ A simple expense and budget tracker for Android.
 ## Screenshots
 
 <p>
-  <img src="screenshots/home.jpg" width="250" alt="Home screen">
-  <img src="screenshots/add.jpg" width="250" alt="Add transaction">
-  <img src="screenshots/history.jpg" width="250" alt="History and analytics">
+  <img src="screenshots/analytics.jpg" width="250" alt="Spending analytics">
+  <img src="screenshots/activity.jpg" width="250" alt="Transaction activity">
+  <img src="screenshots/goals.jpg" width="250" alt="Budget goals">
+</p>
+<p>
+  <img src="screenshots/bills.jpg" width="250" alt="Recurring bills">
+  <img src="screenshots/habits.jpg" width="250" alt="Habit tracker">
+  <img src="screenshots/settings.jpg" width="250" alt="Settings">
 </p>
 
 ## Features
 
 - Record transactions and manage categories
-- Set savings goals
+- Set budget goals and track spending limits
 - View history and spending charts
 - Track recurring bills
 - Track habits with reminders
